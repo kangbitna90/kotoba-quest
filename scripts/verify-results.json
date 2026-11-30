@@ -1,0 +1,78 @@
+{
+  "class_select_and_village": true,
+  "jump": {
+    "y0": 624,
+    "apex": 514,
+    "landed": 624,
+    "ok": true
+  },
+  "study_modal": true,
+  "shop_purchase": true,
+  "portal_to_field": true,
+  "battle_quiz": true,
+  "wrong_answer": {
+    "ok": true,
+    "review": 1,
+    "hp": 135
+  },
+  "battle_victory": true,
+  "return_to_field": true,
+  "desktop_state": {
+    "active": [
+      "FieldScene"
+    ],
+    "player": {
+      "hp": 135,
+      "maxHp": 145,
+      "mp": 30,
+      "maxMp": 30,
+      "gold": 50,
+      "level": 1,
+      "gauge": 10,
+      "combo": 4,
+      "classId": "warrior"
+    },
+    "review": 1,
+    "mastery": {
+      "山": 14,
+      "月": 14,
+      "木": 14,
+      "日": 14
+    },
+    "defeated": [
+      "slime-1"
+    ]
+  },
+  "desktop_console_errors": [],
+  "save_continue_button": true,
+  "save_continue": true,
+  "mobile_controls": true,
+  "mobile_context_button": true,
+  "mobile_battle": true,
+  "mobile_state": {
+    "active": [
+      "BattleScene"
+    ],
+    "player": {
+      "hp": 100,
+      "maxHp": 100,
+      "mp": 62,
+      "maxMp": 62,
+      "gold": 62,
+      "level": 1,
+      "gauge": 10,
+      "combo": 4,
+      "classId": "mage"
+    },
+    "review": 0,
+    "mastery": {
+      "火": 28,
+      "川": 14,
+      "食": 14
+    },
+    "defeated": [
+      "slime-1"
+    ]
+  },
+  "console_errors": []
+}

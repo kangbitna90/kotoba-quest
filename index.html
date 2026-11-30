@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0b1026" />
+    <title>KOTOBA QUEST · 한자로 싸우는 일본어 RPG</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1026;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: radial-gradient(circle at 50% 20%, #1b2452 0%, #0b1026 55%, #05070f 100%);
+        font-family: 'Noto Sans CJK KR', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic',
+          system-ui, sans-serif;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: none;
+        overscroll-behavior: none;
+      }
+      #game-root {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      #game-root canvas {
+        display: block;
+        touch-action: none;
+      }
+      #boot-splash {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        color: #cfd8ff;
+        letter-spacing: 0.28em;
+        font-size: 13px;
+        pointer-events: none;
+        transition: opacity 0.35s ease;
+        z-index: 5;
+      }
+      #boot-splash .logo {
+        font-size: 30px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        color: #ffe08a;
+        text-shadow: 0 0 22px rgba(255, 196, 64, 0.35);
+      }
+      #boot-splash.hidden {
+        opacity: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="game-root"></div>
+    <div id="boot-splash">
+      <div class="logo">KOTOBA QUEST</div>
+      <div>LOADING&nbsp;·&nbsp;한자 학당 입장 중</div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

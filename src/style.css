@@ -1,0 +1,10 @@
+#game-root canvas {
+  image-rendering: auto;
+}
+
+/* Keep the canvas from being selectable / draggable on mobile. */
+canvas {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
