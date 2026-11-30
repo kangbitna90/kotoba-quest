@@ -1,157 +1,417 @@
 {
   "version": 1,
   "level": "N5",
-  "description": "KOTOBA QUEST starter set — accurate JLPT N5 kanji with on/kun readings, Korean meanings and real words.",
+  "description": "KOTOBA QUEST starter set — accurate JLPT N5 kanji with on/kun readings, Korean meanings, real words and example sentences.",
   "kanji": [
     {
       "id": "食",
       "char": "食",
-      "on": ["ショク", "ジキ"],
-      "kun": ["た.べる", "く.う"],
+      "on": [
+        "ショク",
+        "ジキ"
+      ],
+      "kun": [
+        "た.べる",
+        "く.う"
+      ],
       "meaning": "먹다, 음식",
       "strokes": 9,
       "grade": 2,
       "words": [
-        { "word": "食べる", "reading": "たべる", "meaning": "먹다" },
-        { "word": "食事", "reading": "しょくじ", "meaning": "식사" },
-        { "word": "食品", "reading": "しょくひん", "meaning": "식품" },
-        { "word": "食堂", "reading": "しょくどう", "meaning": "식당" }
-      ]
+        {
+          "word": "食べる",
+          "reading": "たべる",
+          "meaning": "먹다"
+        },
+        {
+          "word": "食事",
+          "reading": "しょくじ",
+          "meaning": "식사"
+        },
+        {
+          "word": "食品",
+          "reading": "しょくひん",
+          "meaning": "식품"
+        },
+        {
+          "word": "食堂",
+          "reading": "しょくどう",
+          "meaning": "식당"
+        }
+      ],
+      "example": {
+        "jp": "毎日ご飯を食べます。",
+        "reading": "まいにち ごはんを たべます。",
+        "ko": "매일 밥을 먹습니다."
+      }
     },
     {
       "id": "水",
       "char": "水",
-      "on": ["スイ"],
-      "kun": ["みず"],
+      "on": [
+        "スイ"
+      ],
+      "kun": [
+        "みず"
+      ],
       "meaning": "물",
       "strokes": 4,
       "grade": 1,
       "words": [
-        { "word": "水", "reading": "みず", "meaning": "물" },
-        { "word": "水道", "reading": "すいどう", "meaning": "수도" },
-        { "word": "水曜日", "reading": "すいようび", "meaning": "수요일" },
-        { "word": "水力", "reading": "すいりょく", "meaning": "수력" }
-      ]
+        {
+          "word": "水",
+          "reading": "みず",
+          "meaning": "물"
+        },
+        {
+          "word": "水道",
+          "reading": "すいどう",
+          "meaning": "수도"
+        },
+        {
+          "word": "水曜日",
+          "reading": "すいようび",
+          "meaning": "수요일"
+        },
+        {
+          "word": "水力",
+          "reading": "すいりょく",
+          "meaning": "수력"
+        }
+      ],
+      "example": {
+        "jp": "冷たい水を飲みます。",
+        "reading": "つめたい みずを のみます。",
+        "ko": "차가운 물을 마십니다."
+      }
     },
     {
       "id": "火",
       "char": "火",
-      "on": ["カ"],
-      "kun": ["ひ", "ほ"],
+      "on": [
+        "カ"
+      ],
+      "kun": [
+        "ひ",
+        "ほ"
+      ],
       "meaning": "불",
       "strokes": 4,
       "grade": 1,
       "words": [
-        { "word": "火", "reading": "ひ", "meaning": "불" },
-        { "word": "火山", "reading": "かざん", "meaning": "화산" },
-        { "word": "火曜日", "reading": "かようび", "meaning": "화요일" },
-        { "word": "花火", "reading": "はなび", "meaning": "불꽃놀이" }
-      ]
+        {
+          "word": "火",
+          "reading": "ひ",
+          "meaning": "불"
+        },
+        {
+          "word": "火山",
+          "reading": "かざん",
+          "meaning": "화산"
+        },
+        {
+          "word": "火曜日",
+          "reading": "かようび",
+          "meaning": "화요일"
+        },
+        {
+          "word": "花火",
+          "reading": "はなび",
+          "meaning": "불꽃놀이"
+        }
+      ],
+      "example": {
+        "jp": "昨日、花火を見ました。",
+        "reading": "きのう、はなびを みました。",
+        "ko": "어제 불꽃놀이를 봤습니다."
+      }
     },
     {
       "id": "木",
       "char": "木",
-      "on": ["モク", "ボク"],
-      "kun": ["き", "こ"],
+      "on": [
+        "モク",
+        "ボク"
+      ],
+      "kun": [
+        "き",
+        "こ"
+      ],
       "meaning": "나무",
       "strokes": 4,
       "grade": 1,
       "words": [
-        { "word": "木", "reading": "き", "meaning": "나무" },
-        { "word": "木材", "reading": "もくざい", "meaning": "목재" },
-        { "word": "木曜日", "reading": "もくようび", "meaning": "목요일" },
-        { "word": "木の実", "reading": "きのみ", "meaning": "나무 열매" }
-      ]
+        {
+          "word": "木",
+          "reading": "き",
+          "meaning": "나무"
+        },
+        {
+          "word": "木材",
+          "reading": "もくざい",
+          "meaning": "목재"
+        },
+        {
+          "word": "木曜日",
+          "reading": "もくようび",
+          "meaning": "목요일"
+        },
+        {
+          "word": "木の実",
+          "reading": "きのみ",
+          "meaning": "나무 열매"
+        }
+      ],
+      "example": {
+        "jp": "公園の木はとても大きいです。",
+        "reading": "こうえんの きは とても おおきいです。",
+        "ko": "공원의 나무는 매우 큽니다."
+      }
     },
     {
       "id": "日",
       "char": "日",
-      "on": ["ニチ", "ジツ"],
-      "kun": ["ひ", "か"],
+      "on": [
+        "ニチ",
+        "ジツ"
+      ],
+      "kun": [
+        "ひ",
+        "か"
+      ],
       "meaning": "해, 날",
       "strokes": 4,
       "grade": 1,
       "words": [
-        { "word": "日", "reading": "ひ", "meaning": "해, 날" },
-        { "word": "日本", "reading": "にほん", "meaning": "일본" },
-        { "word": "日曜日", "reading": "にちようび", "meaning": "일요일" },
-        { "word": "毎日", "reading": "まいにち", "meaning": "매일" }
-      ]
+        {
+          "word": "日",
+          "reading": "ひ",
+          "meaning": "해, 날"
+        },
+        {
+          "word": "日本",
+          "reading": "にほん",
+          "meaning": "일본"
+        },
+        {
+          "word": "日曜日",
+          "reading": "にちようび",
+          "meaning": "일요일"
+        },
+        {
+          "word": "毎日",
+          "reading": "まいにち",
+          "meaning": "매일"
+        }
+      ],
+      "example": {
+        "jp": "日曜日に家族と出かけます。",
+        "reading": "にちようびに かぞくと でかけます。",
+        "ko": "일요일에 가족과 외출합니다."
+      }
     },
     {
       "id": "月",
       "char": "月",
-      "on": ["ゲツ", "ガツ"],
-      "kun": ["つき"],
+      "on": [
+        "ゲツ",
+        "ガツ"
+      ],
+      "kun": [
+        "つき"
+      ],
       "meaning": "달, 월",
       "strokes": 4,
       "grade": 1,
       "words": [
-        { "word": "月", "reading": "つき", "meaning": "달" },
-        { "word": "月曜日", "reading": "げつようび", "meaning": "월요일" },
-        { "word": "一月", "reading": "いちがつ", "meaning": "1월" },
-        { "word": "月光", "reading": "げっこう", "meaning": "달빛" }
-      ]
+        {
+          "word": "月",
+          "reading": "つき",
+          "meaning": "달"
+        },
+        {
+          "word": "月曜日",
+          "reading": "げつようび",
+          "meaning": "월요일"
+        },
+        {
+          "word": "一月",
+          "reading": "いちがつ",
+          "meaning": "1월"
+        },
+        {
+          "word": "月光",
+          "reading": "げっこう",
+          "meaning": "달빛"
+        }
+      ],
+      "example": {
+        "jp": "今夜は月がきれいです。",
+        "reading": "こんやは つきが きれいです。",
+        "ko": "오늘 밤은 달이 아름답습니다."
+      }
     },
     {
       "id": "山",
       "char": "山",
-      "on": ["サン"],
-      "kun": ["やま"],
+      "on": [
+        "サン"
+      ],
+      "kun": [
+        "やま"
+      ],
       "meaning": "산",
       "strokes": 3,
       "grade": 1,
       "words": [
-        { "word": "山", "reading": "やま", "meaning": "산" },
-        { "word": "富士山", "reading": "ふじさん", "meaning": "후지산" },
-        { "word": "登山", "reading": "とざん", "meaning": "등산" },
-        { "word": "山道", "reading": "やまみち", "meaning": "산길" }
-      ]
+        {
+          "word": "山",
+          "reading": "やま",
+          "meaning": "산"
+        },
+        {
+          "word": "富士山",
+          "reading": "ふじさん",
+          "meaning": "후지산"
+        },
+        {
+          "word": "登山",
+          "reading": "とざん",
+          "meaning": "등산"
+        },
+        {
+          "word": "山道",
+          "reading": "やまみち",
+          "meaning": "산길"
+        }
+      ],
+      "example": {
+        "jp": "友だちと山に登ります。",
+        "reading": "ともだちと やまに のぼります。",
+        "ko": "친구와 산에 오릅니다."
+      }
     },
     {
       "id": "川",
       "char": "川",
-      "on": ["セン"],
-      "kun": ["かわ"],
+      "on": [
+        "セン"
+      ],
+      "kun": [
+        "かわ"
+      ],
       "meaning": "내(강)",
       "strokes": 3,
       "grade": 1,
       "words": [
-        { "word": "川", "reading": "かわ", "meaning": "강" },
-        { "word": "小川", "reading": "おがわ", "meaning": "개울" },
-        { "word": "川辺", "reading": "かわべ", "meaning": "강변" },
-        { "word": "河川", "reading": "かせん", "meaning": "하천" }
-      ]
+        {
+          "word": "川",
+          "reading": "かわ",
+          "meaning": "강"
+        },
+        {
+          "word": "小川",
+          "reading": "おがわ",
+          "meaning": "개울"
+        },
+        {
+          "word": "川辺",
+          "reading": "かわべ",
+          "meaning": "강변"
+        },
+        {
+          "word": "河川",
+          "reading": "かせん",
+          "meaning": "하천"
+        }
+      ],
+      "example": {
+        "jp": "この川の水はきれいです。",
+        "reading": "この かわの みずは きれいです。",
+        "ko": "이 강의 물은 깨끗합니다."
+      }
     },
     {
       "id": "人",
       "char": "人",
-      "on": ["ジン", "ニン"],
-      "kun": ["ひと"],
+      "on": [
+        "ジン",
+        "ニン"
+      ],
+      "kun": [
+        "ひと"
+      ],
       "meaning": "사람",
       "strokes": 2,
       "grade": 1,
       "words": [
-        { "word": "人", "reading": "ひと", "meaning": "사람" },
-        { "word": "日本人", "reading": "にほんじん", "meaning": "일본인" },
-        { "word": "人口", "reading": "じんこう", "meaning": "인구" },
-        { "word": "三人", "reading": "さんにん", "meaning": "세 명" }
-      ]
+        {
+          "word": "人",
+          "reading": "ひと",
+          "meaning": "사람"
+        },
+        {
+          "word": "日本人",
+          "reading": "にほんじん",
+          "meaning": "일본인"
+        },
+        {
+          "word": "人口",
+          "reading": "じんこう",
+          "meaning": "인구"
+        },
+        {
+          "word": "三人",
+          "reading": "さんにん",
+          "meaning": "세 명"
+        }
+      ],
+      "example": {
+        "jp": "あの人は私の先生です。",
+        "reading": "あの ひとは わたしの せんせいです。",
+        "ko": "저 사람은 제 선생님입니다."
+      }
     },
     {
       "id": "口",
       "char": "口",
-      "on": ["コウ", "ク"],
-      "kun": ["くち"],
+      "on": [
+        "コウ",
+        "ク"
+      ],
+      "kun": [
+        "くち"
+      ],
       "meaning": "입",
       "strokes": 3,
       "grade": 1,
       "words": [
-        { "word": "口", "reading": "くち", "meaning": "입" },
-        { "word": "入口", "reading": "いりぐち", "meaning": "입구" },
-        { "word": "出口", "reading": "でぐち", "meaning": "출구" },
-        { "word": "早口", "reading": "はやくち", "meaning": "빠른 말" }
-      ]
+        {
+          "word": "口",
+          "reading": "くち",
+          "meaning": "입"
+        },
+        {
+          "word": "入口",
+          "reading": "いりぐち",
+          "meaning": "입구"
+        },
+        {
+          "word": "出口",
+          "reading": "でぐち",
+          "meaning": "출구"
+        },
+        {
+          "word": "早口",
+          "reading": "はやくち",
+          "meaning": "빠른 말"
+        }
+      ],
+      "example": {
+        "jp": "入口はあちらです。",
+        "reading": "いりぐちは あちらです。",
+        "ko": "입구는 저쪽입니다."
+      }
     }
   ]
 }
