@@ -89,7 +89,7 @@
   "class_select_and_village": true,
   "jump": {
     "y0": 624,
-    "apex": 501,
+    "apex": 510,
     "landed": 624,
     "ok": true
   },
@@ -122,9 +122,8 @@
     "review": 1,
     "mastery": {
       "水": 14,
-      "日": 14,
-      "月": 14,
-      "口": 14
+      "人": 14,
+      "日": 28
     },
     "defeated": [
       "slime-1"
@@ -240,9 +239,10 @@
     },
     "review": 0,
     "mastery": {
-      "口": 28,
       "人": 14,
-      "水": 14
+      "食": 14,
+      "川": 14,
+      "日": 14
     },
     "defeated": [
       "slime-1"

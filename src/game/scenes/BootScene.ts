@@ -313,7 +313,8 @@ export class BootScene extends Phaser.Scene {
     root.add(backBtn);
 
     this.startBtn = new UiButton(this, width / 2 + (narrow ? 14 : 0), footerY, {
-      width: narrow ? 246 : 260,
+      // Leaves room for the back button even on a 320 px wide screen.
+      width: narrow ? Math.min(246, width - 120) : 260,
       height: narrow ? 54 : 58,
       label: '모험가를 선택하세요',
       fontSize: narrow ? 15 : 18,
