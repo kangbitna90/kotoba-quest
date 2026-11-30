@@ -95,9 +95,9 @@ export class Hud {
   private stageText: Phaser.GameObjects.Text;
   private weaponText: Phaser.GameObjects.Text;
 
-  constructor(scene: Phaser.Scene, stage: string) {
+  constructor(scene: Phaser.Scene, stage: string, layer?: Phaser.GameObjects.Container) {
     this.scene = scene;
-    this.root = scene.add.container(14, 14).setScrollFactor(0).setDepth(900);
+    this.root = scene.add.container(14, 14).setDepth(900);
 
     this.frame = scene.add.graphics();
     drawPanel(this.frame, this.panelW, this.panelH, {
@@ -134,7 +134,7 @@ export class Hud {
     const coin = scene.add.circle(18, 17, 9, PALETTE.gold).setStrokeStyle(2, 0xc98f00, 0.9);
     const won = scene.add.text(18, 17, 'G', tx(9, '#6b4b00', true)).setOrigin(0.5);
     this.goldText = scene.add.text(98, 17, '0', tx(14, PALETTE.goldText, true)).setOrigin(1, 0.5);
-    this.goldRoot = scene.add.container(0, 0, [goldBg, coin, won, this.goldText]).setScrollFactor(0).setDepth(900);
+    this.goldRoot = scene.add.container(0, 0, [goldBg, coin, won, this.goldText]).setDepth(900);
 
     // Review chip (top-right, under gold).
     const revBg = scene.add.graphics();
@@ -145,15 +145,16 @@ export class Hud {
     this.reviewText = scene.add.text(52, 13, '복습 0', tx(11, '#ffb4b4')).setOrigin(0.5);
     this.reviewRoot = scene.add
       .container(0, 0, [revBg, this.reviewText])
-      .setScrollFactor(0)
       .setDepth(900)
       .setAlpha(0.0);
 
-    this.stageText = scene.add
-      .text(0, 0, stage, tx(12, '#c9d6ff'))
-      .setOrigin(0.5, 0)
-      .setScrollFactor(0)
-      .setDepth(900);
+    this.stageText = scene.add.text(0, 0, stage, tx(12, '#c9d6ff')).setOrigin(0.5, 0).setDepth(900);
+
+    // Lives in the scene's camera-anchored UI layer when one is given, so the
+    // whole HUD is positioned, drawn and hit-tested in one coordinate space.
+    if (layer) {
+      layer.add([this.root, this.goldRoot, this.reviewRoot, this.stageText]);
+    }
   }
 
   layout(width: number, height: number): void {

@@ -1,8 +1,95 @@
 {
+  "desktop_canvas": {
+    "backing": {
+      "w": 2560,
+      "h": 1600
+    },
+    "css": {
+      "w": 1280,
+      "h": 800
+    },
+    "dpr": 2,
+    "zoom": 0.5,
+    "camZoom": 2,
+    "view": {
+      "width": 1280,
+      "height": 800,
+      "dpr": 2
+    }
+  },
+  "class_select_layout_desktop": {
+    "cards": [
+      {
+        "id": "warrior",
+        "nameBottom": 152,
+        "taglineTop": 154,
+        "taglineBottom": 169,
+        "descTop": 177,
+        "overlap": -2
+      },
+      {
+        "id": "mage",
+        "nameBottom": 152,
+        "taglineTop": 154,
+        "taglineBottom": 169,
+        "descTop": 177,
+        "overlap": -2
+      },
+      {
+        "id": "archer",
+        "nameBottom": 152,
+        "taglineTop": 154,
+        "taglineBottom": 169,
+        "descTop": 177,
+        "overlap": -2
+      },
+      {
+        "id": "rogue",
+        "nameBottom": 394,
+        "taglineTop": 396,
+        "taglineBottom": 411,
+        "descTop": 419,
+        "overlap": -2
+      },
+      {
+        "id": "priest",
+        "nameBottom": 394,
+        "taglineTop": 396,
+        "taglineBottom": 411,
+        "descTop": 419,
+        "overlap": -2
+      },
+      {
+        "id": "summoner",
+        "nameBottom": 394,
+        "taglineTop": 396,
+        "taglineBottom": 411,
+        "descTop": 419,
+        "overlap": -2
+      }
+    ],
+    "backBtn": {
+      "label": "← 돌아가기",
+      "left": 30,
+      "right": 170,
+      "top": 730,
+      "bottom": 774
+    },
+    "startBtn": {
+      "label": "모험가를 선택하세요",
+      "left": 510,
+      "right": 770,
+      "top": 723,
+      "bottom": 781
+    },
+    "footerGap": 340
+  },
+  "retina_desktop_ok": true,
+  "class_select_no_overlap_desktop": true,
   "class_select_and_village": true,
   "jump": {
     "y0": 624,
-    "apex": 514,
+    "apex": 501,
     "landed": 624,
     "ok": true
   },
@@ -34,10 +121,10 @@
     },
     "review": 1,
     "mastery": {
-      "山": 14,
+      "水": 14,
+      "日": 14,
       "月": 14,
-      "木": 14,
-      "日": 14
+      "口": 14
     },
     "defeated": [
       "slime-1"
@@ -46,6 +133,93 @@
   "desktop_console_errors": [],
   "save_continue_button": true,
   "save_continue": true,
+  "mobile_canvas": {
+    "backing": {
+      "w": 1170,
+      "h": 2532
+    },
+    "css": {
+      "w": 390,
+      "h": 844
+    },
+    "dpr": 3,
+    "zoom": 0.3333333333333333,
+    "camZoom": 3,
+    "view": {
+      "width": 390,
+      "height": 844,
+      "dpr": 3
+    }
+  },
+  "class_select_layout_mobile": {
+    "cards": [
+      {
+        "id": "warrior",
+        "nameBottom": 138,
+        "taglineTop": 140,
+        "taglineBottom": 155,
+        "descTop": 163,
+        "overlap": -2
+      },
+      {
+        "id": "mage",
+        "nameBottom": 138,
+        "taglineTop": 140,
+        "taglineBottom": 155,
+        "descTop": 163,
+        "overlap": -2
+      },
+      {
+        "id": "archer",
+        "nameBottom": 354,
+        "taglineTop": 356,
+        "taglineBottom": 371,
+        "descTop": 379,
+        "overlap": -2
+      },
+      {
+        "id": "rogue",
+        "nameBottom": 354,
+        "taglineTop": 356,
+        "taglineBottom": 371,
+        "descTop": 379,
+        "overlap": -2
+      },
+      {
+        "id": "priest",
+        "nameBottom": 570,
+        "taglineTop": 572,
+        "taglineBottom": 587,
+        "descTop": 595,
+        "overlap": -2
+      },
+      {
+        "id": "summoner",
+        "nameBottom": 570,
+        "taglineTop": 572,
+        "taglineBottom": 587,
+        "descTop": 595,
+        "overlap": -2
+      }
+    ],
+    "backBtn": {
+      "label": "←",
+      "left": 11,
+      "right": 57,
+      "top": 775,
+      "bottom": 821
+    },
+    "startBtn": {
+      "label": "모험가를 선택하세요",
+      "left": 86,
+      "right": 332,
+      "top": 771,
+      "bottom": 825
+    },
+    "footerGap": 29
+  },
+  "retina_mobile_ok": true,
+  "class_select_no_overlap_mobile": true,
   "mobile_controls": true,
   "mobile_context_button": true,
   "mobile_battle": true,
@@ -66,9 +240,9 @@
     },
     "review": 0,
     "mastery": {
-      "火": 28,
-      "川": 14,
-      "食": 14
+      "口": 28,
+      "人": 14,
+      "水": 14
     },
     "defeated": [
       "slime-1"

@@ -7,6 +7,7 @@ import { BarMeter } from '../../ui/Hud';
 import { UiButton } from '../../ui/UiButton';
 import { FONT_FAMILY, PALETTE, drawPanel, tx } from '../../ui/theme';
 import { getSlimeType } from '../data/Enemies';
+import { applyRetinaCamera, textureScale, view } from '../../render/retina';
 
 interface BattleInitData {
   slimeId: string;
@@ -77,7 +78,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   create(): void {
-    const { width, height } = this.scale;
+    const { width, height } = view;
     this.def = characterSystem.klass;
     const type = getSlimeType(this.battleData.typeKey);
     const level = Math.max(1, this.battleData.level);
@@ -97,13 +98,16 @@ export class BattleScene extends Phaser.Scene {
     characterSystem.addBattle();
 
     this.cameras.main.setBackgroundColor('#05070f');
+    // Fixed camera anchored for DPR rendering: CSS coordinates land on their CSS
+    // screen position while the canvas renders at device pixel density.
+    applyRetinaCamera(this);
     this.buildBackground(width, height);
     this.buildArena(width, height);
     this.buildSprites(width, height);
     this.buildHud(width, height);
     this.buildQuizFrame(width, height);
 
-    this.content = this.add.container(0, 0).setDepth(210).setScrollFactor(0);
+    this.content = this.add.container(0, 0).setDepth(210);
     this.feedback = this.add
       .text(width / 2, this.groundY - 200, '', {
         ...tx(28, '#ffffff', true),
@@ -201,15 +205,16 @@ export class BattleScene extends Phaser.Scene {
     void shadowA;
     void shadowB;
 
+    const ts = textureScale();
     this.playerSprite = this.add
       .sprite(this.playerX, this.groundY, `hero-${this.def.id}`)
       .setOrigin(0.5, 1)
-      .setScale(narrow ? 1.45 : 1.75)
+      .setScale((narrow ? 1.45 : 1.75) * ts)
       .setDepth(60);
     this.enemySprite = this.add
       .sprite(this.enemyX, this.groundY, `slime-${this.battleData.typeKey}`)
       .setOrigin(0.5, 1)
-      .setScale(narrow ? 1.6 : 1.95)
+      .setScale((narrow ? 1.6 : 1.95) * ts)
       .setDepth(58);
 
     this.tweens.add({
@@ -239,7 +244,7 @@ export class BattleScene extends Phaser.Scene {
 
     const panelW = narrow ? width - 28 : Math.min(370, width * 0.36);
     const panelH = 102;
-    const panel = this.add.container(14, 14).setDepth(200).setScrollFactor(0);
+    const panel = this.add.container(14, 14).setDepth(200);
     const frame = this.add.graphics();
     drawPanel(frame, panelW, panelH, { radius: 16, fill: 0x111a36, border: PALETTE.border, alpha: 0.95 });
     panel.add(frame);
@@ -258,7 +263,7 @@ export class BattleScene extends Phaser.Scene {
     const ew = narrow ? width - 28 : Math.min(310, width * 0.3);
     const ex = narrow ? 14 : width - 14 - ew;
     const ey = narrow ? 124 : 14;
-    const enemyPanel = this.add.container(ex, ey).setDepth(200).setScrollFactor(0);
+    const enemyPanel = this.add.container(ex, ey).setDepth(200);
     const eframe = this.add.graphics();
     drawPanel(eframe, ew, 72, { radius: 14, fill: 0x1a1430, border: 0x6b3d63, alpha: 0.95 });
     enemyPanel.add(eframe);
@@ -272,14 +277,14 @@ export class BattleScene extends Phaser.Scene {
       .text(width / 2, narrow ? 210 : 128, '', tx(narrow ? 20 : 24, '#ffe066', true))
       .setOrigin(0.5)
       .setDepth(220)
-      .setScrollFactor(0)
+      
       .setAlpha(0);
 
     this.gaugeHint = this.add
       .text(width / 2, narrow ? 236 : 158, '', tx(10, '#ffe9a8'))
       .setOrigin(0.5)
       .setDepth(220)
-      .setScrollFactor(0)
+      
       .setAlpha(0);
 
     this.refreshHud();
@@ -307,7 +312,7 @@ export class BattleScene extends Phaser.Scene {
 
   private buildQuizFrame(width: number, height: number): void {
     void height;
-    const bg = this.add.graphics().setDepth(180).setScrollFactor(0);
+    const bg = this.add.graphics().setDepth(180);
     bg.fillStyle(0x0a1026, 0.97);
     bg.fillRect(0, this.quizTop, width, this.quizH);
     bg.fillStyle(0x101a3a, 1);
@@ -318,7 +323,7 @@ export class BattleScene extends Phaser.Scene {
 
   // ----------------------------------------------------------------- intro
   private intro(): void {
-    const { width } = this.scale;
+    const { width } = view;
     const name = this.add
       .text(width / 2, this.groundY - 168, this.enemyName, tx(26, '#ffd8e2', true))
       .setOrigin(0.5)
@@ -357,8 +362,8 @@ export class BattleScene extends Phaser.Scene {
 
   private renderQuiz(): void {
     this.content.removeAll(true);
-    const W = this.scale.width;
-    const H = this.scale.height;
+    const W = view.width;
+    const H = view.height;
     const narrow = W < 720;
     const pad = narrow ? 14 : 20;
     const top = this.quizTop;
@@ -480,7 +485,7 @@ export class BattleScene extends Phaser.Scene {
 
   private flashAnswer(correct: boolean): void {
     const flash = this.add
-      .rectangle(this.scale.width / 2, this.groundY - 130, 260, 90, correct ? 0x1f9d55 : 0xb91c1c, 0.0)
+      .rectangle(view.width / 2, this.groundY - 130, 260, 90, correct ? 0x1f9d55 : 0xb91c1c, 0.0)
       .setDepth(250);
     this.tweens.add({
       targets: flash,
@@ -496,7 +501,7 @@ export class BattleScene extends Phaser.Scene {
     this.phase = 'skill';
     this.busy = false;
     this.content.removeAll(true);
-    const W = this.scale.width;
+    const W = view.width;
     const narrow = W < 720;
     const pad = narrow ? 14 : 18;
     const top = this.quizTop;
@@ -587,7 +592,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.wantsKeyboard()) {
       this.content.add(
         this.add
-          .text(W / 2, this.scale.height - 14, '1~4 키로도 선택할 수 있습니다', tx(9, PALETTE.textFaint))
+          .text(W / 2, view.height - 14, '1~4 키로도 선택할 수 있습니다', tx(9, PALETTE.textFaint))
           .setOrigin(0.5, 1),
       );
     }
@@ -700,23 +705,26 @@ export class BattleScene extends Phaser.Scene {
     const slash = this.add
       .image(this.enemySprite.x - 24, this.enemySprite.y - 62, 'slash')
       .setDepth(150)
-      .setScale(1.1)
+      .setScale(1.1 * textureScale())
       .setAngle(-8);
     this.tweens.add({
       targets: slash,
       alpha: 0,
-      scale: 1.7,
+      scale: 1.7 * textureScale(),
       duration: 260,
       onComplete: () => slash.destroy(),
     });
     for (let i = 0; i < 8; i++) {
-      const spark = this.add.image(this.enemySprite.x, this.enemySprite.y - 60, 'spark').setDepth(160).setScale(0.6);
+      const spark = this.add
+        .image(this.enemySprite.x, this.enemySprite.y - 60, 'spark')
+        .setDepth(160)
+        .setScale(0.6 * textureScale());
       this.tweens.add({
         targets: spark,
         x: spark.x + Phaser.Math.Between(-70, 70),
         y: spark.y + Phaser.Math.Between(-60, 20),
         alpha: 0,
-        scale: 0.2,
+        scale: 0.2 * textureScale(),
         duration: 420,
         onComplete: () => spark.destroy(),
       });
@@ -777,14 +785,18 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({
       targets: this.enemySprite,
       alpha: 0,
-      scaleY: 0.2,
-      scaleX: 1.4,
+      scaleY: 0.2 * textureScale(),
+      scaleX: 1.4 * textureScale(),
       y: this.groundY,
       duration: 520,
       ease: 'Cubic.easeIn',
     });
     for (let i = 0; i < 12; i++) {
-      const spark = this.add.image(this.enemySprite.x, this.enemySprite.y - 40, 'spark').setDepth(160).setTint(0x9dffcf);
+      const spark = this.add
+        .image(this.enemySprite.x, this.enemySprite.y - 40, 'spark')
+        .setDepth(160)
+        .setScale(textureScale())
+        .setTint(0x9dffcf);
       this.tweens.add({
         targets: spark,
         x: spark.x + Phaser.Math.Between(-90, 90),
@@ -799,7 +811,7 @@ export class BattleScene extends Phaser.Scene {
 
   private showResult(victory: boolean): void {
     this.phase = 'result';
-    const { width, height } = this.scale;
+    const { width, height } = view;
     const narrow = width < 620;
     const panelW = Math.min(width - 24, 440);
     const panelH = narrow ? 388 : 372;
@@ -811,7 +823,7 @@ export class BattleScene extends Phaser.Scene {
       SaveSystem.save(characterSystem.data);
     }
 
-    const root = this.add.container(0, 0).setDepth(500).setScrollFactor(0).setAlpha(0);
+    const root = this.add.container(0, 0).setDepth(500).setAlpha(0);
     root.add(this.add.rectangle(width / 2, height / 2, width, height, 0x03050e, 0.82).setInteractive());
     const panel = this.add.container(width / 2, height / 2);
     const frame = this.add.graphics();

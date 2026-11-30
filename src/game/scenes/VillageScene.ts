@@ -5,6 +5,7 @@ import { KanjiDatabase } from '../../learning/KanjiDatabase';
 import { Hud } from '../../ui/Hud';
 import { UiButton } from '../../ui/UiButton';
 import { PALETTE, darken, drawPanel, tx } from '../../ui/theme';
+import { cameraOffset, textureScale, view } from '../../render/retina';
 
 type InteractableId = 'teacher' | 'merchant' | 'portal';
 
@@ -37,6 +38,8 @@ export class VillageScene extends Phaser.Scene {
   private transitioning = false;
   private resizeTimer?: Phaser.Time.TimerEvent;
   private shadow?: Phaser.GameObjects.Image;
+  private uiRoot!: Phaser.GameObjects.Container;
+  private bgRoot!: Phaser.GameObjects.Container;
   private db = KanjiDatabase.instance;
 
   constructor() {
@@ -52,7 +55,7 @@ export class VillageScene extends Phaser.Scene {
     this.jumpQueued = false;
     this.transitioning = false;
 
-    const { width, height } = this.scale;
+    const { width, height } = view;
     this.groundY = Math.max(560, height - 150);
     this.worldH = Math.max(height, this.groundY + 150);
     this.touch = this.sys.game.device.input.touch;
@@ -68,6 +71,13 @@ export class VillageScene extends Phaser.Scene {
     this.physics.world.setBounds(0, 0, WORLD_W, this.worldH);
     this.cameras.main.setBounds(0, 0, WORLD_W, this.worldH);
     this.cameras.main.setBackgroundColor('#8fd3ff');
+    // One CSS unit is drawn with DPR device pixels; the camera zoom does that.
+    this.cameras.main.setZoom(view.dpr);
+    // Camera-anchored UI lives in one container pinned to the camera each frame
+    // (see followPlayer). It is world space, so taps hit it where it is drawn.
+    this.uiRoot = this.add.container(0, 0).setDepth(900);
+    // Camera-anchored backdrop (sky, moon, fog) stays behind the world.
+    this.bgRoot = this.add.container(0, 0).setDepth(-100);
 
     this.buildBackground(width);
     this.buildTerrain();
@@ -77,8 +87,7 @@ export class VillageScene extends Phaser.Scene {
     this.buildHud(width, height);
     this.buildControls(width, height);
 
-    this.cameras.main.startFollow(this.player, true, 0.14, 0.14);
-    this.cameras.main.setDeadzone(160, 90);
+    this.snapCameraToPlayer();
     this.cameras.main.fadeIn(420, 6, 10, 24);
 
     this.scale.on('resize', this.onResize, this);
@@ -94,8 +103,10 @@ export class VillageScene extends Phaser.Scene {
 
   // ------------------------------------------------------------- background
   private buildBackground(width: number): void {
-    const h = this.scale.height;
-    const sky = this.add.graphics().setScrollFactor(0).setDepth(-100);
+    const h = view.height;
+    const off = cameraOffset(this.cameras.main);
+    const sky = this.add.graphics().setDepth(-100);
+    this.bgRoot.add(sky);
     const steps = 26;
     for (let i = 0; i < steps; i++) {
       const c = Phaser.Display.Color.Interpolate.ColorWithColor(
@@ -108,11 +119,11 @@ export class VillageScene extends Phaser.Scene {
       sky.fillRect(0, (h / steps) * i, width, h / steps + 1);
     }
 
-    this.add.circle(width * 0.82, h * 0.16, 54, 0xfff6cf, 0.85).setScrollFactor(0).setDepth(-99);
-    this.add.circle(width * 0.82, h * 0.16, 92, 0xfff0b8, 0.16).setScrollFactor(0).setDepth(-99);
+    this.bgRoot.add(this.add.circle(width * 0.82, h * 0.16, 54, 0xfff6cf, 0.85).setDepth(-99));
+    this.bgRoot.add(this.add.circle(width * 0.82, h * 0.16, 92, 0xfff0b8, 0.16).setDepth(-99));
 
     // Far mountains
-    const far = this.add.graphics().setScrollFactor(0.12).setDepth(-90);
+    const far = this.add.graphics().setScrollFactor(0.12).setPosition(off.x, off.y).setDepth(-90);
     far.fillStyle(0x7fa8cf, 0.55);
     const baseY = this.groundY - 30;
     for (let i = 0; i < 8; i++) {
@@ -127,7 +138,10 @@ export class VillageScene extends Phaser.Scene {
 
     // Clouds
     for (let i = 0; i < 6; i++) {
-      const cloud = this.add.container(Phaser.Math.Between(0, width + 300), Phaser.Math.Between(50, Math.round(h * 0.32)));
+      const cloud = this.add.container(
+        Phaser.Math.Between(0, width + 300) + off.x,
+        Phaser.Math.Between(50, Math.round(h * 0.32)) + off.y,
+      );
       const g = this.add.graphics();
       g.fillStyle(0xffffff, 0.55);
       g.fillEllipse(0, 0, 150, 42);
@@ -146,7 +160,7 @@ export class VillageScene extends Phaser.Scene {
     }
 
     // Mid trees (parallax)
-    const mid = this.add.graphics().setScrollFactor(0.55).setDepth(-60);
+    const mid = this.add.graphics().setScrollFactor(0.55).setPosition(off.x, off.y).setDepth(-60);
     for (let i = 0; i < 22; i++) {
       const x = i * 90 + 20;
       const s = 0.55 + ((i * 37) % 10) / 24;
@@ -163,6 +177,7 @@ export class VillageScene extends Phaser.Scene {
     this.add
       .tileSprite(0, this.groundY, WORLD_W, groundH, 'ground-strip')
       .setOrigin(0)
+      .setTileScale(textureScale(), textureScale())
       .setDepth(0);
     // Soft grass lip
     const lip = this.add.graphics().setDepth(1);
@@ -336,16 +351,30 @@ export class VillageScene extends Phaser.Scene {
 
   private buildPlayer(): void {
     const def = characterSystem.klass;
-    this.player = this.physics.add.sprite(220, this.groundY - 90, `hero-${def.id}`).setDepth(20);
-    this.player.setSize(26, 46).setOffset(9, 12);
+    const ts = textureScale();
+    this.player = this.physics.add
+      .sprite(220, this.groundY - 90, `hero-${def.id}`)
+      .setScale(ts)
+      .setDepth(20);
+    // Body sizes are expressed in texture pixels, which are DPR times larger.
+    this.player.setSize(26 * view.dpr, 46 * view.dpr).setOffset(9 * view.dpr, 12 * view.dpr);
     this.player.setCollideWorldBounds(true);
     this.physics.add.collider(this.player, this.solids);
-    this.shadow = this.add.image(this.player.x, this.groundY - 2, 'shadow').setDepth(19).setAlpha(0.8);
+    this.shadow = this.add
+      .image(this.player.x, this.groundY - 2, 'shadow')
+      .setScale(ts)
+      .setDepth(19)
+      .setAlpha(0.8);
   }
 
   private buildInteractables(): void {
     // Teacher NPC
-    const teacher = this.add.sprite(760, this.groundY - 32, 'npc-teacher').setDepth(15).setOrigin(0.5, 1);
+    const ts = textureScale();
+    const teacher = this.add
+      .sprite(760, this.groundY - 32, 'npc-teacher')
+      .setScale(ts)
+      .setDepth(15)
+      .setOrigin(0.5, 1);
     this.tweens.add({
       targets: teacher,
       y: teacher.y - 4,
@@ -356,7 +385,11 @@ export class VillageScene extends Phaser.Scene {
     });
 
     // Merchant NPC
-    const merchant = this.add.sprite(1270, this.groundY - 28, 'npc-merchant').setDepth(15).setOrigin(0.5, 1);
+    const merchant = this.add
+      .sprite(1270, this.groundY - 28, 'npc-merchant')
+      .setScale(ts)
+      .setDepth(15)
+      .setOrigin(0.5, 1);
     this.tweens.add({
       targets: merchant,
       y: merchant.y - 3,
@@ -367,11 +400,11 @@ export class VillageScene extends Phaser.Scene {
     });
 
     // Portal
-    const portal = this.add.image(2600, this.groundY - 74, 'portal').setDepth(12);
+    const portal = this.add.image(2600, this.groundY - 74, 'portal').setScale(ts).setDepth(12);
     this.tweens.add({
       targets: portal,
-      scaleX: { from: 0.98, to: 1.03 },
-      scaleY: { from: 0.99, to: 1.02 },
+      scaleX: { from: 0.98 * ts, to: 1.03 * ts },
+      scaleY: { from: 0.99 * ts, to: 1.02 * ts },
       alpha: { from: 0.88, to: 1 },
       duration: 1400,
       yoyo: true,
@@ -392,7 +425,7 @@ export class VillageScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------- HUD
   private buildHud(width: number, height: number): void {
-    this.hud = new Hud(this, 'STAGE 1 · 시작의 마을');
+    this.hud = new Hud(this, 'STAGE 1 · 시작의 마을', this.uiRoot);
     this.hud.layout(width, height);
     this.refreshHud();
   }
@@ -412,7 +445,8 @@ export class VillageScene extends Phaser.Scene {
       variant: 'gold',
       onClick: () => this.interact(),
     });
-    this.contextBtn.setDepth(1100).setScrollFactor(0).setVisible(false);
+    this.contextBtn.setDepth(1100).setVisible(false);
+    this.uiRoot.add(this.contextBtn);
 
     this.marker = this.add
       .text(0, 0, '▼', tx(20, '#ffe066', true))
@@ -430,14 +464,15 @@ export class VillageScene extends Phaser.Scene {
     });
 
     if (!this.touch) {
-      this.add
-        .text(16, height - 40, '← → / A D 이동   ·   Space 점프   ·   E 상호작용', {
-          ...tx(12, '#eaf0ff'),
-          backgroundColor: '#0b1026b0',
-          padding: { x: 10, y: 6 },
-        })
-        .setScrollFactor(0)
-        .setDepth(950);
+      this.uiRoot.add(
+        this.add
+          .text(16, height - 40, '← → / A D 이동   ·   Space 점프   ·   E 상호작용', {
+            ...tx(12, '#eaf0ff'),
+            backgroundColor: '#0b1026b0',
+            padding: { x: 10, y: 6 },
+          })
+          .setDepth(950),
+      );
       return;
     }
 
@@ -447,13 +482,10 @@ export class VillageScene extends Phaser.Scene {
   }
 
   private makeHoldPad(x: number, y: number, r: number, label: string, onChange: (down: boolean) => void): void {
-    const c = this.add.circle(x, y, r, 0x0d1530, 0.55).setStrokeStyle(2, 0xffffff, 0.28).setScrollFactor(0).setDepth(1000);
+    const c = this.add.circle(x, y, r, 0x0d1530, 0.55).setStrokeStyle(2, 0xffffff, 0.28).setDepth(1000);
     c.setInteractive(new Phaser.Geom.Circle(r, r, r), Phaser.Geom.Circle.Contains);
-    this.add
-      .text(x, y, label, tx(20, '#eef4ff', true))
-      .setOrigin(0.5)
-      .setScrollFactor(0)
-      .setDepth(1001);
+    this.uiRoot.add(c);
+    this.uiRoot.add(this.add.text(x, y, label, tx(20, '#eef4ff', true)).setOrigin(0.5).setDepth(1001));
     c.on('pointerdown', () => {
       onChange(true);
       c.setFillStyle(0x2a3570, 0.85);
@@ -468,15 +500,54 @@ export class VillageScene extends Phaser.Scene {
   }
 
   private makeTapPad(x: number, y: number, r: number, label: string, onTap: () => void): void {
-    const c = this.add.circle(x, y, r, 0x2a3570, 0.7).setStrokeStyle(2.5, PALETTE.gold, 0.75).setScrollFactor(0).setDepth(1000);
+    const c = this.add.circle(x, y, r, 0x2a3570, 0.7).setStrokeStyle(2.5, PALETTE.gold, 0.75).setDepth(1000);
     c.setInteractive(new Phaser.Geom.Circle(r, r, r), Phaser.Geom.Circle.Contains);
-    this.add.text(x, y, label, tx(24, '#ffe9a8', true)).setOrigin(0.5).setScrollFactor(0).setDepth(1001);
+    this.uiRoot.add(c);
+    this.uiRoot.add(this.add.text(x, y, label, tx(24, '#ffe9a8', true)).setOrigin(0.5).setDepth(1001));
     c.on('pointerdown', () => {
       onTap();
       c.setFillStyle(0x3a468c, 0.9);
     });
     c.on('pointerup', () => c.setFillStyle(0x2a3570, 0.7));
     c.on('pointerout', () => c.setFillStyle(0x2a3570, 0.7));
+  }
+
+  // ---------------------------------------------------------------- camera
+  /** Places the camera on the player without easing (scene start). */
+  private snapCameraToPlayer(): void {
+    const cam = this.cameras.main;
+    cam.scrollX = cam.clampX(this.player.x - cam.width / 2);
+    cam.scrollY = cam.clampY(this.player.y - cam.height / 2);
+    this.pinUiToCamera();
+  }
+
+  /**
+   * Deadzone follow, replacing startFollow/setDeadzone so the UI layer and the
+   * camera agree on the exact scroll value for this frame (no one-frame jitter).
+   */
+  private followPlayer(): void {
+    const cam = this.cameras.main;
+    const centerX = cam.scrollX + cam.width / 2;
+    const centerY = cam.scrollY + cam.height / 2;
+    let targetX = cam.scrollX;
+    let targetY = cam.scrollY;
+    const px = this.player.x;
+    const py = this.player.y;
+    if (px < centerX - 80) targetX -= centerX - 80 - px;
+    else if (px > centerX + 80) targetX += px - centerX - 80;
+    if (py < centerY - 45) targetY -= centerY - 45 - py;
+    else if (py > centerY + 45) targetY += py - centerY - 45;
+    cam.scrollX = cam.clampX(Phaser.Math.Linear(cam.scrollX, targetX, 0.14));
+    cam.scrollY = cam.clampY(Phaser.Math.Linear(cam.scrollY, targetY, 0.14));
+    this.pinUiToCamera();
+  }
+
+  /** Moves the UI layer to the camera's worldView origin. */
+  private pinUiToCamera(): void {
+    const cam = this.cameras.main;
+    const off = cameraOffset(cam);
+    this.bgRoot.setPosition(cam.scrollX + off.x, cam.scrollY + off.y);
+    this.uiRoot.setPosition(cam.scrollX + off.x, cam.scrollY + off.y);
   }
 
   // --------------------------------------------------------------- movement
@@ -513,6 +584,7 @@ export class VillageScene extends Phaser.Scene {
 
       if (this.shadow) this.shadow.setPosition(this.player.x, this.groundY - 2);
     }
+    this.followPlayer();
     this.updateNearest();
   }
 
@@ -568,12 +640,12 @@ export class VillageScene extends Phaser.Scene {
 
   // --------------------------------------------------------------- modals
   private modalShell(w: number, h: number): Phaser.GameObjects.Container {
-    const { width, height } = this.scale;
+    const { width, height } = view;
     // Keep the modal in world space, pinned to the camera: children of a
     // scrollFactor(0) container are still hit-tested with their own
-    // scrollFactor, so buttons would not receive clicks.
-    const cam = this.cameras.main;
-    const root = this.add.container(cam.scrollX, cam.scrollY).setDepth(2000).setAlpha(0);
+    // scrollFactor, so buttons would not receive clicks. The UI layer origin is
+    // the camera's worldView origin, which accounts for the DPR camera zoom.
+    const root = this.add.container(this.uiRoot.x, this.uiRoot.y).setDepth(2000).setAlpha(0);
     const backdrop = this.add
       .rectangle(width / 2, height / 2, width, height, 0x03050e, 0.8)
       .setInteractive();
@@ -614,7 +686,7 @@ export class VillageScene extends Phaser.Scene {
   }
 
   private showToast(message: string, color = '#7cf0c8'): void {
-    const { width } = this.scale;
+    const { width } = view;
     const toastY = width < 700 ? 168 : 132;
     const toast = this.add
       .text(width / 2, toastY, message, {
@@ -625,9 +697,9 @@ export class VillageScene extends Phaser.Scene {
         wordWrap: { width: Math.min(width - 40, 620) },
       })
       .setOrigin(0.5)
-      .setScrollFactor(0)
       .setDepth(1900)
       .setAlpha(0);
+    this.uiRoot.add(toast);
     this.tweens.add({
       targets: toast,
       alpha: 1,
@@ -642,7 +714,7 @@ export class VillageScene extends Phaser.Scene {
   // ------------------------------------------------------------ study modal
   private openStudyModal(): void {
     if (this.modal) return;
-    const { width, height } = this.scale;
+    const { width, height } = view;
     const compact = width < 760;
     const cols = compact ? 2 : 5;
     const perPage = compact ? 4 : 10;
@@ -848,7 +920,7 @@ export class VillageScene extends Phaser.Scene {
   // ------------------------------------------------------------- shop modal
   private openShopModal(): void {
     if (this.modal) return;
-    const { width, height } = this.scale;
+    const { width, height } = view;
     const compact = width < 760;
     const panelW = Math.min(width - 20, 660);
     const panelH = Math.min(height - 40, compact ? 468 : 452);

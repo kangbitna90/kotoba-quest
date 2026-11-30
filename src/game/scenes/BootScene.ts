@@ -4,6 +4,7 @@ import { SaveSystem } from '../../systems/SaveSystem';
 import { KanjiDatabase } from '../../learning/KanjiDatabase';
 import { UiButton } from '../../ui/UiButton';
 import { FONT_FAMILY, PALETTE, darken, lighten, tx } from '../../ui/theme';
+import { applyRetinaCamera, view } from '../../render/retina';
 
 export class BootScene extends Phaser.Scene {
   private db = KanjiDatabase.instance;
@@ -23,6 +24,9 @@ export class BootScene extends Phaser.Scene {
     document.getElementById('boot-splash')?.classList.add('hidden');
     this.buildTextures();
     this.cameras.main.setBackgroundColor('#070a18');
+    // Fixed camera: anchor it so CSS coordinates map 1:1 onto the screen while
+    // the canvas itself renders at device pixel density (see src/render/retina).
+    applyRetinaCamera(this);
 
     this.scale.on('resize', this.handleResize, this);
     this.events.once('shutdown', () => {
@@ -44,6 +48,7 @@ export class BootScene extends Phaser.Scene {
   private handleResize(): void {
     this.resizeTimer?.remove();
     this.resizeTimer = this.time.delayedCall(220, () => {
+      applyRetinaCamera(this);
       if (this.view === 'title') this.renderTitle();
       else if (this.view === 'select') this.renderSelect();
     });
@@ -60,7 +65,7 @@ export class BootScene extends Phaser.Scene {
   private renderLoading(): void {
     this.view = 'loading';
     this.clearRoot();
-    const { width, height } = this.scale;
+    const { width, height } = view;
     const root = this.add.container(0, 0);
     this.root = root;
     root.add(
@@ -79,7 +84,7 @@ export class BootScene extends Phaser.Scene {
   private renderError(): void {
     this.view = 'error';
     this.clearRoot();
-    const { width, height } = this.scale;
+    const { width, height } = view;
     const root = this.add.container(0, 0);
     this.root = root;
     root.add(
@@ -100,7 +105,7 @@ export class BootScene extends Phaser.Scene {
   private renderTitle(): void {
     this.view = 'title';
     this.clearRoot();
-    const { width, height } = this.scale;
+    const { width, height } = view;
     const narrow = width < 700;
     const root = this.add.container(0, 0);
     this.root = root;
@@ -243,7 +248,7 @@ export class BootScene extends Phaser.Scene {
   private renderSelect(): void {
     this.view = 'select';
     this.clearRoot();
-    const { width, height } = this.scale;
+    const { width, height } = view;
     const narrow = width < 760;
     const root = this.add.container(0, 0);
     this.root = root;
@@ -269,7 +274,9 @@ export class BootScene extends Phaser.Scene {
     const top = narrow ? 96 : 110;
     const bottomSpace = narrow ? 96 : 104;
     const availH = height - top - bottomSpace;
-    const cardH = Math.min(narrow ? 176 : 226, (availH - gap * (rows - 1)) / rows);
+    // Let the cards use the free height on tall phones instead of leaving a gap
+    // above the footer; short screens still shrink them.
+    const cardH = Math.min(narrow ? 206 : 226, (availH - gap * (rows - 1)) / rows);
     const gridW = cardW * cols + gap * (cols - 1);
     const startX = width / 2 - gridW / 2 + cardW / 2;
     const startY = top + cardH / 2;
@@ -291,18 +298,22 @@ export class BootScene extends Phaser.Scene {
       root.add(card);
     });
 
-    const backBtn = new UiButton(this, narrow ? 70 : 100, height - (narrow ? 42 : 48), {
-      width: narrow ? 108 : 140,
-      height: 44,
-      label: '← 돌아가기',
-      fontSize: 14,
+    // Narrow screens keep the back button as a compact square on the far left so
+    // it never runs into the wide primary button next to it.
+    const footerY = height - (narrow ? 46 : 48);
+    const backBtn = new UiButton(this, narrow ? 34 : 100, footerY, {
+      width: narrow ? 46 : 140,
+      height: narrow ? 46 : 44,
+      label: narrow ? '←' : '← 돌아가기',
+      fontSize: narrow ? 20 : 14,
+      padding: narrow ? 0 : 16,
       variant: 'ghost',
       onClick: () => this.renderTitle(),
     });
     root.add(backBtn);
 
-    this.startBtn = new UiButton(this, width / 2, height - (narrow ? 42 : 48), {
-      width: narrow ? 190 : 260,
+    this.startBtn = new UiButton(this, width / 2 + (narrow ? 14 : 0), footerY, {
+      width: narrow ? 246 : 260,
       height: narrow ? 54 : 58,
       label: '모험가를 선택하세요',
       fontSize: narrow ? 15 : 18,
@@ -351,6 +362,18 @@ export class BootScene extends Phaser.Scene {
   }
 
   // -------------------------------------------------------------- textures
+  /**
+   * Bakes a Graphics drawing into a texture at device resolution, so sprites are
+   * sampled at DPR pixels instead of being magnified from a 1x bitmap. Sprites
+   * using these textures are scaled by `textureScale()` to keep their CSS size.
+   */
+  private bake(g: Phaser.GameObjects.Graphics, key: string, w: number, h: number): void {
+    const dpr = view.dpr;
+    g.setScale(dpr);
+    g.generateTexture(key, Math.ceil(w * dpr), Math.ceil(h * dpr));
+    g.setScale(1);
+  }
+
   buildTextures(): void {
     if (this.textures.exists('hero-warrior')) {
       // Textures survive scene restarts.
@@ -462,7 +485,7 @@ export class BootScene extends Phaser.Scene {
         g.fillCircle(37, 20, 2.4);
         break;
     }
-    g.generateTexture(`hero-${cls.id}`, 46, 64);
+    this.bake(g, `hero-${cls.id}`, 46, 64);
   }
 
   private drawSlime(
@@ -496,7 +519,7 @@ export class BootScene extends Phaser.Scene {
     // Mouth
     g.fillStyle(0x1b1430, 0.85);
     g.fillEllipse(28, 35, 8, 4);
-    g.generateTexture(key, 56, 48);
+    this.bake(g, key, 56, 48);
   }
 
   private drawGround(g: Phaser.GameObjects.Graphics): void {
@@ -525,7 +548,7 @@ export class BootScene extends Phaser.Scene {
     for (let i = 0; i < 14; i++) {
       g.fillCircle((i * 17) % 64, 24 + ((i * 11) % 36), 1.6);
     }
-    g.generateTexture('ground-strip', 64, 64);
+    this.bake(g, 'ground-strip', 64, 64);
   }
 
   private drawNpc(
@@ -566,7 +589,7 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0x231d33, 1);
     g.fillRect(17, 15, 2.5, 4);
     g.fillRect(25, 15, 2.5, 4);
-    g.generateTexture(key, 44, 64);
+    this.bake(g, key, 44, 64);
   }
 
   private drawSlash(g: Phaser.GameObjects.Graphics): void {
@@ -583,21 +606,21 @@ export class BootScene extends Phaser.Scene {
     g.beginPath();
     g.arc(80, 80, 46, Phaser.Math.DegToRad(-62), Phaser.Math.DegToRad(62), false);
     g.strokePath();
-    g.generateTexture('slash', 160, 160);
+    this.bake(g, 'slash', 160, 160);
   }
 
   private drawSpark(g: Phaser.GameObjects.Graphics): void {
     g.clear();
     g.fillStyle(0xffffff, 1);
     g.fillCircle(6, 6, 6);
-    g.generateTexture('spark', 12, 12);
+    this.bake(g, 'spark', 12, 12);
   }
 
   private drawShadow(g: Phaser.GameObjects.Graphics): void {
     g.clear();
     g.fillStyle(0x000000, 0.28);
     g.fillEllipse(32, 8, 64, 16);
-    g.generateTexture('shadow', 64, 16);
+    this.bake(g, 'shadow', 64, 16);
   }
 
   private drawPortal(): void {
@@ -621,7 +644,7 @@ export class BootScene extends Phaser.Scene {
       const angle = (Math.PI * 2 * i) / 6;
       g.fillCircle(50 + Math.cos(angle) * 34, 74 + Math.sin(angle) * 48, 2.4);
     }
-    g.generateTexture('portal', 100, 148);
+    this.bake(g, 'portal', 100, 148);
     g.destroy();
   }
 }
@@ -656,12 +679,21 @@ export class BootScene extends Phaser.Scene {
     const name = scene.add
       .text(-w / 2 + pad + 42, -h / 2 + 16, def.name, tx(Math.min(20, h * 0.1), '#ffffff', true))
       .setOrigin(0, 0);
+    // Stack tagline and description from the measured text heights: on a narrow
+    // card the name is as tall as on a wide one, and a wrapped tagline can take
+    // two lines, so fixed offsets let them collide.
+    const taglineTop = name.y - (-h / 2) + name.height + 2;
     const tagline = scene.add
-      .text(-w / 2 + pad + 42, -h / 2 + 40, def.tagline, tx(Math.min(11, h * 0.055), '#b9c6f2'))
+      .text(-w / 2 + pad + 42, -h / 2 + taglineTop, def.tagline, {
+        ...tx(Math.min(11, h * 0.055), '#b9c6f2'),
+        wordWrap: { width: Math.max(40, w - pad * 2 - 42), useAdvancedWrap: true },
+      })
       .setOrigin(0, 0);
 
+    const descTop = Math.max(h * 0.28, taglineTop + tagline.height + 8);
+
     const desc = scene.add
-      .text(-w / 2 + pad, -h / 2 + h * 0.28, def.desc, {
+      .text(-w / 2 + pad, -h / 2 + descTop, def.desc, {
         ...tx(Math.min(11, h * 0.055), PALETTE.textDim),
         wordWrap: { width: w - pad * 2, useAdvancedWrap: true },
         lineSpacing: 2,

@@ -4,6 +4,7 @@ import { SaveSystem } from '../../systems/SaveSystem';
 import { Hud } from '../../ui/Hud';
 import { UiButton } from '../../ui/UiButton';
 import { PALETTE, tx } from '../../ui/theme';
+import { cameraOffset, textureScale, view } from '../../render/retina';
 import { FIELD_SPAWNS, getSlimeType } from '../data/Enemies';
 
 const WORLD_W = 3000;
@@ -36,6 +37,8 @@ export class FieldScene extends Phaser.Scene {
   private nearestPortal = false;
   private remainingText?: Phaser.GameObjects.Text;
   private resizeTimer?: Phaser.Time.TimerEvent;
+  private uiRoot!: Phaser.GameObjects.Container;
+  private bgRoot!: Phaser.GameObjects.Container;
   private fromBattle = false;
 
   constructor() {
@@ -55,7 +58,7 @@ export class FieldScene extends Phaser.Scene {
     this.jumpQueued = false;
     this.nearestPortal = false;
 
-    const { width, height } = this.scale;
+    const { width, height } = view;
     this.groundY = Math.max(560, height - 150);
     this.worldH = Math.max(height, this.groundY + 150);
     this.touch = this.sys.game.device.input.touch;
@@ -64,6 +67,11 @@ export class FieldScene extends Phaser.Scene {
     this.cameras.main.setBounds(0, 0, WORLD_W, this.worldH);
     this.cameras.main.setBackgroundColor('#101a2e');
     this.physics.resume();
+    // CSS-pixel world units rendered at DPR device pixels (see src/render/retina).
+    this.cameras.main.setZoom(view.dpr);
+    this.uiRoot = this.add.container(0, 0).setDepth(900);
+    // Camera-anchored backdrop (sky, moon, fog) stays behind the world.
+    this.bgRoot = this.add.container(0, 0).setDepth(-100);
 
     this.keys = this.input.keyboard!.addKeys('LEFT,RIGHT,A,D,SPACE,UP,W,E,ESC') as Record<
       string,
@@ -83,8 +91,7 @@ export class FieldScene extends Phaser.Scene {
     this.buildHud(width, height);
     this.buildControls(width, height);
 
-    this.cameras.main.startFollow(this.player, true, 0.14, 0.14);
-    this.cameras.main.setDeadzone(160, 90);
+    this.snapCameraToPlayer();
     this.cameras.main.fadeIn(380, 4, 8, 18);
 
     this.scale.on('resize', this.onResize, this);
@@ -102,8 +109,10 @@ export class FieldScene extends Phaser.Scene {
 
   // ------------------------------------------------------------- background
   private buildBackground(width: number): void {
-    const h = this.scale.height;
-    const sky = this.add.graphics().setScrollFactor(0).setDepth(-100);
+    const h = view.height;
+    const off = cameraOffset(this.cameras.main);
+    const sky = this.add.graphics().setDepth(-100);
+    this.bgRoot.add(sky);
     const steps = 24;
     for (let i = 0; i < steps; i++) {
       const c = Phaser.Display.Color.Interpolate.ColorWithColor(
@@ -117,18 +126,18 @@ export class FieldScene extends Phaser.Scene {
     }
 
     // Moon
-    this.add.circle(width * 0.2, h * 0.16, 42, 0xe8f0ff, 0.85).setScrollFactor(0).setDepth(-99);
-    this.add.circle(width * 0.2, h * 0.16, 92, 0xe8f0ff, 0.07).setScrollFactor(0).setDepth(-99);
+    this.bgRoot.add(this.add.circle(width * 0.2, h * 0.16, 42, 0xe8f0ff, 0.85).setDepth(-99));
+    this.bgRoot.add(this.add.circle(width * 0.2, h * 0.16, 92, 0xe8f0ff, 0.07).setDepth(-99));
 
     // Distant forest silhouettes
-    const far = this.add.graphics().setScrollFactor(0.15).setDepth(-90);
+    const far = this.add.graphics().setScrollFactor(0.15).setPosition(off.x, off.y).setDepth(-90);
     far.fillStyle(0x16263c, 0.85);
     for (let i = 0; i < 30; i++) {
       const x = i * 110;
       const hh = 150 + ((i * 47) % 110);
       far.fillTriangle(x - 70, this.groundY - 40, x, this.groundY - 40 - hh, x + 70, this.groundY - 40);
     }
-    const mid = this.add.graphics().setScrollFactor(0.45).setDepth(-70);
+    const mid = this.add.graphics().setScrollFactor(0.45).setPosition(off.x, off.y).setDepth(-70);
     mid.fillStyle(0x1d3348, 0.9);
     for (let i = 0; i < 26; i++) {
       const x = i * 130 + 40;
@@ -140,7 +149,7 @@ export class FieldScene extends Phaser.Scene {
     for (let i = 0; i < 22; i++) {
       const fly = this.add
         .circle(
-          Phaser.Math.Between(60, width + 400),
+          Phaser.Math.Between(60, width + 400) + off.x,
           Phaser.Math.Between(Math.round(h * 0.35), Math.round(h * 0.82)),
           Phaser.Math.FloatBetween(1.2, 2.6),
           0xfff2a8,
@@ -162,14 +171,19 @@ export class FieldScene extends Phaser.Scene {
     }
 
     // Fog band
-    const fog = this.add.graphics().setScrollFactor(0).setDepth(-30);
+    const fog = this.add.graphics().setDepth(-30);
     fog.fillStyle(0xbcd6e6, 0.06);
     fog.fillRect(0, this.groundY - 90, width, 110);
+    this.bgRoot.add(fog);
   }
 
   private buildTerrain(): void {
     const groundH = this.worldH - this.groundY;
-    const ground = this.add.tileSprite(0, this.groundY, WORLD_W, groundH, 'ground-strip').setOrigin(0).setDepth(0);
+    const ground = this.add
+      .tileSprite(0, this.groundY, WORLD_W, groundH, 'ground-strip')
+      .setOrigin(0)
+      .setTileScale(textureScale(), textureScale())
+      .setDepth(0);
     ground.setTint(0x9fb6a8);
     const groundZone = this.add.zone(WORLD_W / 2, this.groundY + groundH / 2, WORLD_W, groundH);
     this.physics.add.existing(groundZone, true);
@@ -245,11 +259,12 @@ export class FieldScene extends Phaser.Scene {
   }
 
   private buildPortal(): void {
-    const portal = this.add.image(210, this.groundY - 62, 'portal').setDepth(11).setScale(0.82);
+    const ts = textureScale();
+    const portal = this.add.image(210, this.groundY - 62, 'portal').setDepth(11).setScale(0.82 * ts);
     this.tweens.add({
       targets: portal,
       alpha: { from: 0.8, to: 1 },
-      scaleX: { from: 0.8, to: 0.86 },
+      scaleX: { from: 0.8 * ts, to: 0.86 * ts },
       duration: 1500,
       yoyo: true,
       repeat: -1,
@@ -265,11 +280,19 @@ export class FieldScene extends Phaser.Scene {
   private buildPlayer(): void {
     const def = characterSystem.klass;
     const spawnX = this.fromBattle ? 300 : 320;
-    this.player = this.physics.add.sprite(spawnX, this.groundY - 90, `hero-${def.id}`).setDepth(20);
-    this.player.setSize(26, 46).setOffset(9, 12);
+    const ts = textureScale();
+    this.player = this.physics.add
+      .sprite(spawnX, this.groundY - 90, `hero-${def.id}`)
+      .setScale(ts)
+      .setDepth(20);
+    this.player.setSize(26 * view.dpr, 46 * view.dpr).setOffset(9 * view.dpr, 12 * view.dpr);
     this.player.setCollideWorldBounds(true);
     this.physics.add.collider(this.player, this.solids);
-    this.shadow = this.add.image(this.player.x, this.groundY - 2, 'shadow').setDepth(19).setAlpha(0.7);
+    this.shadow = this.add
+      .image(this.player.x, this.groundY - 2, 'shadow')
+      .setScale(ts)
+      .setDepth(19)
+      .setAlpha(0.7);
   }
 
   private buildSlimes(): void {
@@ -277,12 +300,15 @@ export class FieldScene extends Phaser.Scene {
     for (const spawn of FIELD_SPAWNS) {
       if (characterSystem.isDefeated(spawn.id)) continue;
       const type = getSlimeType(spawn.typeKey);
-      const sprite = this.physics.add.sprite(spawn.x, this.groundY - 26, `slime-${type.key}`).setDepth(18);
+      const sprite = this.physics.add
+        .sprite(spawn.x, this.groundY - 26, `slime-${type.key}`)
+        .setScale(textureScale())
+        .setDepth(18);
       sprite.setData('spawn', spawn);
       sprite.setData('typeKey', type.key);
       const body = sprite.body as Phaser.Physics.Arcade.Body;
-      body.setSize(44, 32);
-      body.setOffset(6, 14);
+      body.setSize(44 * view.dpr, 32 * view.dpr);
+      body.setOffset(6 * view.dpr, 14 * view.dpr);
       body.setVelocityX(spawn.speed);
       body.setAllowGravity(true);
       body.setCollideWorldBounds(true);
@@ -293,8 +319,8 @@ export class FieldScene extends Phaser.Scene {
       // Idle squash animation
       this.tweens.add({
         targets: sprite,
-        scaleY: { from: 0.92, to: 1.06 },
-        scaleX: { from: 1.06, to: 0.94 },
+        scaleY: { from: 0.92 * textureScale(), to: 1.06 * textureScale() },
+        scaleX: { from: 1.06 * textureScale(), to: 0.94 * textureScale() },
         duration: 620 + (spawn.x % 200),
         yoyo: true,
         repeat: -1,
@@ -307,14 +333,14 @@ export class FieldScene extends Phaser.Scene {
     });
 
     this.remainingText = this.add
-      .text(this.scale.width / 2, 108, '', {
+      .text(view.width / 2, 108, '', {
         ...tx(12, '#ffe9a8', true),
         backgroundColor: '#0b1026cc',
         padding: { x: 12, y: 5 },
       })
       .setOrigin(0.5, 0)
-      .setScrollFactor(0)
       .setDepth(950);
+    this.uiRoot.add(this.remainingText);
     this.updateRemaining();
   }
 
@@ -329,7 +355,7 @@ export class FieldScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------- HUD
   private buildHud(width: number, height: number): void {
-    this.hud = new Hud(this, 'STAGE 2 · 마을 밖 사냥터');
+    this.hud = new Hud(this, 'STAGE 2 · 마을 밖 사냥터', this.uiRoot);
     this.hud.layout(width, height);
     this.refreshHud();
   }
@@ -349,7 +375,8 @@ export class FieldScene extends Phaser.Scene {
       variant: 'gold',
       onClick: () => this.returnToVillage(),
     });
-    this.contextBtn.setDepth(1100).setScrollFactor(0).setVisible(false);
+    this.contextBtn.setDepth(1100).setVisible(false);
+    this.uiRoot.add(this.contextBtn);
 
     this.marker = this.add
       .text(0, 0, '▼', tx(20, '#ffe066', true))
@@ -366,14 +393,15 @@ export class FieldScene extends Phaser.Scene {
     });
 
     if (!this.touch) {
-      this.add
-        .text(16, height - 40, '← → / A D 이동   ·   Space 점프   ·   E 상호작용', {
-          ...tx(12, '#eaf0ff'),
-          backgroundColor: '#0b1026b0',
-          padding: { x: 10, y: 6 },
-        })
-        .setScrollFactor(0)
-        .setDepth(950);
+      this.uiRoot.add(
+        this.add
+          .text(16, height - 40, '← → / A D 이동   ·   Space 점프   ·   E 상호작용', {
+            ...tx(12, '#eaf0ff'),
+            backgroundColor: '#0b1026b0',
+            padding: { x: 10, y: 6 },
+          })
+          .setDepth(950),
+      );
       return;
     }
 
@@ -383,9 +411,10 @@ export class FieldScene extends Phaser.Scene {
   }
 
   private makeHoldPad(x: number, y: number, r: number, label: string, onChange: (down: boolean) => void): void {
-    const c = this.add.circle(x, y, r, 0x0d1530, 0.55).setStrokeStyle(2, 0xffffff, 0.28).setScrollFactor(0).setDepth(1000);
+    const c = this.add.circle(x, y, r, 0x0d1530, 0.55).setStrokeStyle(2, 0xffffff, 0.28).setDepth(1000);
     c.setInteractive(new Phaser.Geom.Circle(r, r, r), Phaser.Geom.Circle.Contains);
-    this.add.text(x, y, label, tx(20, '#eef4ff', true)).setOrigin(0.5).setScrollFactor(0).setDepth(1001);
+    this.uiRoot.add(c);
+    this.uiRoot.add(this.add.text(x, y, label, tx(20, '#eef4ff', true)).setOrigin(0.5).setDepth(1001));
     c.on('pointerdown', () => {
       onChange(true);
       c.setFillStyle(0x2a3570, 0.85);
@@ -400,15 +429,52 @@ export class FieldScene extends Phaser.Scene {
   }
 
   private makeTapPad(x: number, y: number, r: number, label: string, onTap: () => void): void {
-    const c = this.add.circle(x, y, r, 0x2a3570, 0.7).setStrokeStyle(2.5, PALETTE.gold, 0.75).setScrollFactor(0).setDepth(1000);
+    const c = this.add.circle(x, y, r, 0x2a3570, 0.7).setStrokeStyle(2.5, PALETTE.gold, 0.75).setDepth(1000);
     c.setInteractive(new Phaser.Geom.Circle(r, r, r), Phaser.Geom.Circle.Contains);
-    this.add.text(x, y, label, tx(24, '#ffe9a8', true)).setOrigin(0.5).setScrollFactor(0).setDepth(1001);
+    this.uiRoot.add(c);
+    this.uiRoot.add(this.add.text(x, y, label, tx(24, '#ffe9a8', true)).setOrigin(0.5).setDepth(1001));
     c.on('pointerdown', () => {
       onTap();
       c.setFillStyle(0x3a468c, 0.9);
     });
     c.on('pointerup', () => c.setFillStyle(0x2a3570, 0.7));
     c.on('pointerout', () => c.setFillStyle(0x2a3570, 0.7));
+  }
+
+  // ---------------------------------------------------------------- camera
+  private snapCameraToPlayer(): void {
+    const cam = this.cameras.main;
+    cam.scrollX = cam.clampX(this.player.x - cam.width / 2);
+    cam.scrollY = cam.clampY(this.player.y - cam.height / 2);
+    this.pinUiToCamera();
+  }
+
+  /**
+   * Deadzone follow, replacing startFollow/setDeadzone so the UI layer and the
+   * camera agree on the exact scroll value for this frame (no one-frame jitter).
+   */
+  private followPlayer(): void {
+    const cam = this.cameras.main;
+    const centerX = cam.scrollX + cam.width / 2;
+    const centerY = cam.scrollY + cam.height / 2;
+    let targetX = cam.scrollX;
+    let targetY = cam.scrollY;
+    const px = this.player.x;
+    const py = this.player.y;
+    if (px < centerX - 80) targetX -= centerX - 80 - px;
+    else if (px > centerX + 80) targetX += px - centerX - 80;
+    if (py < centerY - 45) targetY -= centerY - 45 - py;
+    else if (py > centerY + 45) targetY += py - centerY - 45;
+    cam.scrollX = cam.clampX(Phaser.Math.Linear(cam.scrollX, targetX, 0.14));
+    cam.scrollY = cam.clampY(Phaser.Math.Linear(cam.scrollY, targetY, 0.14));
+    this.pinUiToCamera();
+  }
+
+  private pinUiToCamera(): void {
+    const cam = this.cameras.main;
+    const off = cameraOffset(cam);
+    this.bgRoot.setPosition(cam.scrollX + off.x, cam.scrollY + off.y);
+    this.uiRoot.setPosition(cam.scrollX + off.x, cam.scrollY + off.y);
   }
 
   // --------------------------------------------------------------- movement
@@ -439,6 +505,7 @@ export class FieldScene extends Phaser.Scene {
     }
 
     if (this.shadow) this.shadow.setPosition(this.player.x, this.groundY - 2);
+    this.followPlayer();
 
     // Slime patrol
     for (const slime of this.slimes) {
@@ -514,7 +581,7 @@ export class FieldScene extends Phaser.Scene {
   }
 
   private showToast(message: string, color = '#7cf0c8'): void {
-    const { width } = this.scale;
+    const { width } = view;
     const toast = this.add
       .text(width / 2, 132, message, {
         ...tx(14, color, true),
@@ -524,9 +591,9 @@ export class FieldScene extends Phaser.Scene {
         wordWrap: { width: Math.min(width - 40, 620) },
       })
       .setOrigin(0.5)
-      .setScrollFactor(0)
       .setDepth(1900)
       .setAlpha(0);
+    this.uiRoot.add(toast);
     this.tweens.add({
       targets: toast,
       alpha: 1,

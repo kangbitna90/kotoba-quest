@@ -101,7 +101,8 @@ kotoba-quest/
 ├── vite.config.ts            # base: './'
 ├── public/data/kanji.json    # N5 스타터 데이터
 └── src/
-    ├── main.ts               # Phaser 설정 (RESIZE, Arcade Physics)
+    ├── main.ts               # Phaser 설정 (DPR 스케일, Arcade Physics)
+    ├── render/retina.ts      # 고해상도(Retina) 렌더링 · Text 해상도 · 카메라 오프셋
     ├── game/
     │   ├── scenes/
     │   │   ├── BootScene.ts     # 로딩·타이틀·직업 선택 + 모든 텍스처 절차 생성
@@ -118,11 +119,25 @@ kotoba-quest/
     └── ui/                      # 테마·버튼·HUD 공통 컴포넌트
 ```
 
+## 고해상도(Retina) 렌더링
+
+레이아웃 코드는 전부 CSS 픽셀 단위(390×844 폰이면 390 유닛)로 작성되어 있고, 캔버스
+백킹 스토어만 `CSS × DPR`(3x 아이폰이면 1170×2532)로 잡습니다. 카메라를 DPR만큼
+줌해서 1 CSS 픽셀이 DPR개의 실제 픽셀로 그려지고, `scale.zoom = 1/DPR`로 캔버스의
+CSS 크기는 뷰포트와 같게 유지합니다.
+
+- 텍스트: `GameObjects.Text`를 DPR 해상도로 래스터화 (`enableHiDpiText`)
+- 텍스처: `BootScene`에서 모든 텍스처를 DPR 크기로 굽고 스프라이트는 `1/DPR` 스케일
+- 고정 카메라 씬(타이틀·직업 선택·배틀): 카메라를 `-offset`에 앵커링
+- 스크롤 씬(마을·사냥터): HUD/버튼/토스트를 카메라 `worldView`에 고정한 UI 레이어에 담아
+  그려지는 위치와 탭 판정 위치가 항상 일치 (기존 `scrollFactor(0)` 히트 판정 문제도 해결)
+
 ## 검증 결과 (headless Chromium)
 
 `scripts/verify.py` — `dist/`를 로컬 서버로 띄워 실제 마우스/키보드/터치 입력으로 전체 플로우를 검증합니다.
+`scripts/check_backends.py` — Canvas/WebGL 두 렌더러와 뷰포트 변경(가로/세로)까지 확인합니다.
 
-**데스크톱 1280×800 / 모바일 390×844(터치) 전 구간 통과, 콘솔 오류 0 · 페이지 오류 0**
+**데스크톱 1280×800 @2x / 모바일 390×844 @3x(터치) 전 구간 통과, 콘솔 오류 0 · 페이지 오류 0**
 
 | 항목 | 결과 |
 |---|---|
@@ -137,7 +152,10 @@ kotoba-quest/
 | 승리 보상 → 필드 복귀 | ✅ |
 | 저장 후 새로고침 → 이어하기 | ✅ |
 | 모바일 가상 패드·상황별 버튼·배틀 | ✅ |
-| 서브패스 배포(`/sub/`) · WebGL 렌더러 | ✅ |
+| Retina: 캔버스 1170×2532(=390×844 @3x), 카메라 줌 3, CSS 크기 390×844 | ✅ |
+| Retina: 데스크톱 2560×1600(=1280×800 @2x) | ✅ |
+| 모바일 직업 선택 레이아웃: 카드 태그라인/설명 겹침 없음, `←`/시작 버튼 겹침 없음 | ✅ |
+| 서브패스 배포(`/sub/`) · WebGL 렌더러 · 뷰포트 회전 | ✅ |
 
 스크린샷: `downloads/kotoba-quest-01-village.png`, `-02-study.png`, `-03-battle.png`,
 `-04-mobile.png` 외에 타이틀·직업 선택·상점·필드·퀴즈·승리·모바일 전 구간 캡처가 있습니다.

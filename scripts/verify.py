@@ -22,29 +22,101 @@ BUTTONS_JS = """
   const g = window.kotobaQuest && window.kotobaQuest.game;
   if (!g) return [];
   const out = [];
+  // Screen (CSS px) position of a game object, through its camera matrix, so the
+  // same maths works for world, UI-layer and DPR-zoomed cameras alike.
+  const toScreen = (obj, cam) => {
+    const sfx = typeof obj.scrollFactorX === 'number' ? obj.scrollFactorX : 1;
+    const sfy = typeof obj.scrollFactorY === 'number' ? obj.scrollFactorY : 1;
+    const m = obj.getWorldTransformMatrix();
+    const wx = m.tx - cam.scrollX * sfx;
+    const wy = m.ty - cam.scrollY * sfy;
+    const mat = cam.matrix.matrix;
+    const px = mat[0] * wx + mat[2] * wy + mat[4];
+    const py = mat[1] * wx + mat[3] * wy + mat[5];
+    const zoom = cam.zoomX || 1;
+    return { x: px / zoom, y: py / zoom };
+  };
   const visit = (obj, sceneKey) => {
     if (obj.list) obj.list.forEach((c) => visit(c, sceneKey));
     try {
       const cam = obj.scene && obj.scene.cameras ? obj.scene.cameras.main : null;
-      const toScreen = (m, o) => {
-        const sfx = typeof o.scrollFactorX === 'number' ? o.scrollFactorX : 1;
-        const sfy = typeof o.scrollFactorY === 'number' ? o.scrollFactorY : 1;
-        return {x: m.tx - (cam ? cam.scrollX * sfx : 0), y: m.ty - (cam ? cam.scrollY * sfy : 0)};
-      };
+      if (!cam) return;
       if (obj.cfg && typeof obj.cfg.onClick === 'function') {
-        const p = toScreen(obj.getWorldTransformMatrix(), obj);
+        const p = toScreen(obj, cam);
         const lbl = (obj.labelText && obj.labelText.text) ? obj.labelText.text : obj.cfg.label;
         out.push({scene: sceneKey, label: lbl, x: p.x, y: p.y,
                   visible: obj.visible && obj.alpha > 0.3, enabled: !!obj.enabled});
       } else if (obj.classDef) {
-        const p = toScreen(obj.getWorldTransformMatrix(), obj);
+        const p = toScreen(obj, cam);
+        const b = obj.getBounds ? obj.getBounds() : null;
         out.push({scene: sceneKey, label: 'CARD:' + obj.classDef.id, x: p.x, y: p.y,
-                  visible: obj.visible && obj.alpha > 0.3, enabled: true});
+                  visible: obj.visible && obj.alpha > 0.3, enabled: true,
+                  w: b ? b.width * cam.zoomX / cam.zoomX : 0, h: b ? b.height : 0});
       }
     } catch (e) {}
   };
   g.scene.getScenes(true).forEach((s) => s.children.list.forEach((c) => visit(c, s.scene.key)));
   return out;
+}
+"""
+
+CANVAS_JS = """
+() => {
+  const g = window.kotobaQuest && window.kotobaQuest.game;
+  if (!g) return null;
+  const c = g.canvas;
+  const r = c.getBoundingClientRect();
+  return {
+    backing: {w: c.width, h: c.height},
+    css: {w: Math.round(r.width), h: Math.round(r.height)},
+    dpr: window.devicePixelRatio,
+    zoom: g.scale.zoom,
+    camZoom: g.scene.getScenes(true)[0].cameras.main.zoomX,
+    view: window.kotobaQuest.view ? {...window.kotobaQuest.view} : null,
+  };
+}
+"""
+
+LAYOUT_JS = """
+() => {
+  const g = window.kotobaQuest && window.kotobaQuest.game;
+  if (!g) return null;
+  const s = g.scene.getScene('BootScene');
+  const cards = (s.cards || []).map((card) => {
+    const texts = card.list.filter((c) => c.type === 'Text');
+    const name = texts[1];
+    const tagline = texts[2];
+    const desc = texts[3];
+    const tb = tagline.getBounds();
+    const db = desc.getBounds();
+    const nb = name.getBounds();
+    return {
+      id: card.classDef.id,
+      nameBottom: Math.round(nb.bottom * 10) / 10,
+      taglineTop: Math.round(tb.top * 10) / 10,
+      taglineBottom: Math.round(tb.bottom * 10) / 10,
+      descTop: Math.round(db.top * 10) / 10,
+      overlap: Math.round(Math.max(nb.bottom - tb.top, tb.bottom - db.top) * 10) / 10,
+    };
+  });
+  const btns = [];
+  const visit = (o) => {
+    if (o.list) o.list.forEach(visit);
+    if (o.cfg && typeof o.cfg.onClick === 'function') {
+      btns.push({label: (o.labelText && o.labelText.text) || o.cfg.label,
+                 left: o.x - o.cfg.width / 2, right: o.x + o.cfg.width / 2,
+                 top: o.y - o.cfg.height / 2, bottom: o.y + o.cfg.height / 2});
+    }
+  };
+  s.children.list.forEach(visit);
+  const back = btns.find((b) => b.label.includes('돌아가기') || b.label.trim() === '←');
+  const start = btns.find((b) => b.label.includes('선택하세요') || b.label.includes('로 시작'));
+  return {
+    cards,
+    backBtn: back || null,
+    startBtn: start || null,
+    footerGap: back && start ? Math.round((start.left - back.right) * 10) / 10 : null,
+  };
 }
 """
 
@@ -135,6 +207,12 @@ class Session:
 
     def field(self):
         return self.page.evaluate(FIELD_JS)
+
+    def canvas(self):
+        return self.page.evaluate(CANVAS_JS)
+
+    def layout(self):
+        return self.page.evaluate(LAYOUT_JS)
 
     def shot(self, filename):
         path = os.path.join(SHOTS, filename)
@@ -269,7 +347,7 @@ def wrong_answer_test(s: Session):
 
 
 def play_desktop(p, browser, errors, results):
-    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800}, device_scale_factor=2)
     page = ctx.new_page()
     page.on("console", lambda m: errors.append(("console", m.type, m.text)) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(("pageerror", str(e))))
@@ -281,6 +359,22 @@ def play_desktop(p, browser, errors, results):
     s.click("모험 시작", scene="BootScene")
     page.wait_for_timeout(400)
     s.shot("kotoba-quest-00b-class.png")
+    canvas = s.canvas()
+    results["desktop_canvas"] = canvas
+    layout = s.layout()
+    results["class_select_layout_desktop"] = layout
+    s.note(f"desktop canvas: {canvas}")
+    s.note(f"class select layout: {layout}")
+    results["retina_desktop_ok"] = bool(
+        canvas
+        and canvas["backing"]["w"] == canvas["css"]["w"] * canvas["dpr"]
+        and abs(canvas["camZoom"] - canvas["dpr"]) < 0.001
+    )
+    results["class_select_no_overlap_desktop"] = bool(
+        layout
+        and all(c["overlap"] <= 0 for c in layout["cards"])
+        and (layout["footerGap"] is None or layout["footerGap"] >= 0)
+    )
     s.click("CARD:warrior", scene="BootScene")
     page.wait_for_timeout(250)
     s.click("로 시작", scene="BootScene")
@@ -400,7 +494,7 @@ def play_desktop(p, browser, errors, results):
 
 
 def play_mobile(p, browser, errors, results):
-    ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, device_scale_factor=1)
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, device_scale_factor=3)
     page = ctx.new_page()
     page.on("console", lambda m: errors.append(("console", m.type, m.text)) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(("pageerror", str(e))))
@@ -411,6 +505,25 @@ def play_mobile(p, browser, errors, results):
     s.click("모험 시작", scene="BootScene")
     page.wait_for_timeout(400)
     s.shot("kotoba-quest-04b-mobile-class.png")
+    canvas = s.canvas()
+    results["mobile_canvas"] = canvas
+    layout = s.layout()
+    results["class_select_layout_mobile"] = layout
+    s.note(f"mobile canvas: {canvas}")
+    s.note(f"class select layout: {layout}")
+    results["retina_mobile_ok"] = bool(
+        canvas
+        and canvas["backing"]["w"] == 390 * canvas["dpr"]
+        and canvas["backing"]["h"] == 844 * canvas["dpr"]
+        and canvas["css"]["w"] == 390
+        and canvas["css"]["h"] == 844
+        and abs(canvas["camZoom"] - canvas["dpr"]) < 0.001
+    )
+    results["class_select_no_overlap_mobile"] = bool(
+        layout
+        and all(c["overlap"] <= 0 for c in layout["cards"])
+        and (layout["footerGap"] is None or layout["footerGap"] >= 0)
+    )
     s.click("CARD:mage", scene="BootScene")
     page.wait_for_timeout(250)
     s.click("로 시작", scene="BootScene")
