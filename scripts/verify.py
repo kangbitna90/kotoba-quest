@@ -46,6 +46,10 @@ BUTTONS_JS = """
         const lbl = (obj.labelText && obj.labelText.text) ? obj.labelText.text : obj.cfg.label;
         out.push({scene: sceneKey, label: lbl, x: p.x, y: p.y,
                   visible: obj.visible && obj.alpha > 0.3, enabled: !!obj.enabled});
+      } else if (obj.getData && obj.getData('kanjiChar')) {
+        const p = toScreen(obj, cam);
+        out.push({scene: sceneKey, label: 'KANJI:' + obj.getData('kanjiChar'), x: p.x, y: p.y,
+                  visible: obj.visible && obj.alpha > 0.3, enabled: true});
       } else if (obj.classDef) {
         const p = toScreen(obj, cam);
         const b = obj.getBounds ? obj.getBounds() : null;
@@ -130,6 +134,7 @@ STATE_JS = """
     player: cs.data ? {hp: Math.round(cs.data.player.hp), maxHp: cs.data.player.maxHp,
                        mp: Math.round(cs.data.player.mp), maxMp: cs.data.player.maxMp,
                        gold: cs.data.player.gold, level: cs.data.player.level,
+                       exp: cs.data.player.exp, expNext: cs.data.player.expNext,
                        gauge: cs.data.player.gauge, combo: cs.data.player.combo,
                        classId: cs.data.player.classId} : null,
     review: cs.data ? cs.data.review.length : 0,
@@ -166,6 +171,65 @@ FIELD_JS = """
   const s = g.scene.getScene('FieldScene');
   if (!s || !s.player) return null;
   return {x: Math.round(s.player.x), slimes: s.slimes ? s.slimes.map((m) => Math.round(m.x)) : []};
+}
+"""
+
+STUDY_JS = """
+() => {
+  const g = window.kotobaQuest.game;
+  const cs = window.kotobaQuest.characterSystem;
+  const s = g.scene.getScene('VillageScene');
+  if (!s || !s.studyMode) return null;
+  return {
+    mode: s.studyMode,
+    kanji: s.studyKanji,
+    quiz: s.studyQuiz,
+    answerIndex: s.studyAnswerIndex,
+    reward: s.studyReward,
+    cards: (s.studyCards || []).map((c) => ({char: c.char, mastery: cs.masteryOf(c.char)})),
+  };
+}
+"""
+
+STUDY_OVERLAP_JS = """
+() => {
+  const g = window.kotobaQuest.game;
+  const s = g.scene.getScene('VillageScene');
+  const root = s && s.modal;
+  if (!root) return null;
+  const texts = [];
+  const visit = (o) => {
+    if (o.list) o.list.forEach(visit);
+    if (o.type === 'Text' && o.visible && o.alpha > 0.05 && o.text && o.text.trim()) {
+      const b = o.getBounds();
+      if (b.width > 1 && b.height > 1) {
+        texts.push({t: o.text.replace(/\\s+/g, ' ').slice(0, 28), x: b.x, y: b.y, w: b.width, h: b.height});
+      }
+    }
+  };
+  visit(root);
+  const overlaps = [];
+  for (let i = 0; i < texts.length; i++) {
+    for (let j = i + 1; j < texts.length; j++) {
+      const a = texts[i];
+      const b = texts[j];
+      const ow = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+      const oh = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+      if (ow > 2 && oh > 2) overlaps.push({a: a.t, b: b.t, ow: Math.round(ow), oh: Math.round(oh)});
+    }
+  }
+  return {texts: texts.length, overlaps: overlaps};
+}
+"""
+
+SKILL_JS = """
+() => {
+  const g = window.kotobaQuest.game;
+  const s = g.scene.getScene('BattleScene');
+  if (!s) return null;
+  const q = s.quiz;
+  return {phase: s.phase, bonus: s.skillBonusLabel || '', kanji: q ? q.kanjiId : null,
+          mastery: q ? window.kotobaQuest.characterSystem.masteryOf(q.kanjiId) : 0};
 }
 """
 
@@ -213,6 +277,15 @@ class Session:
 
     def layout(self):
         return self.page.evaluate(LAYOUT_JS)
+
+    def study(self):
+        return self.page.evaluate(STUDY_JS)
+
+    def study_overlap(self):
+        return self.page.evaluate(STUDY_OVERLAP_JS)
+
+    def skill(self):
+        return self.page.evaluate(SKILL_JS)
 
     def shot(self, filename):
         path = os.path.join(SHOTS, filename)
@@ -346,6 +419,167 @@ def wrong_answer_test(s: Session):
     return {"ok": ok, "review": after["review"], "hp": after["player"]["hp"]}
 
 
+def study_flow(s: Session, page, results, tag, detail_shot, quiz_shot, quiz_result_shot=None, card="食"):
+    """Clicks a kanji card, checks the detail view, passes its quiz, returns to the grid."""
+    before = s.state()
+    grid = s.study()
+    res = {
+        "grid_mode": grid["mode"] if grid else None,
+        "cards": len(grid["cards"]) if grid else 0,
+        "mastery_before": before["mastery"].get(card, 0),
+        "exp_before": before["player"]["exp"],
+        "level_before": before["player"]["level"],
+        "gold_before": before["player"]["gold"],
+    }
+    s.note(f"[{tag}] study grid: {res}")
+    card_btn = s.find(f"KANJI:{card}", scene="VillageScene")
+    if not card_btn:
+        raise RuntimeError(f"kanji card not found: {card}")
+    page.mouse.click(card_btn["x"], card_btn["y"])
+    page.wait_for_timeout(600)
+    detail = s.study()
+    res["detail_mode"] = detail["mode"] if detail else None
+    res["detail_kanji"] = detail["kanji"] if detail else None
+    res["detail_layout"] = s.study_overlap()
+    s.shot(detail_shot)
+    s.click("📝 학습 퀴즈 풀기", scene="VillageScene")
+    page.wait_for_timeout(500)
+    quiz_state = s.study()
+    q = quiz_state["quiz"] if quiz_state else None
+    res["quiz_mode"] = quiz_state["mode"] if quiz_state else None
+    res["quiz"] = (
+        {"type": q["type"], "sub": q["sub"], "prompt": q["prompt"], "answer": q["answer"], "options": q["options"]}
+        if q
+        else None
+    )
+    res["quiz_layout"] = s.study_overlap()
+    s.shot(quiz_shot)
+    if not q:
+        res["ok"] = False
+        return res
+    idx = q["options"].index(q["answer"])
+    s.click(f"{idx + 1}.", scene="VillageScene")
+    page.wait_for_timeout(700)
+    after_state = s.state()
+    after_study = s.study()
+    reward = after_study["reward"] if after_study else None
+    res["reward"] = reward
+    res["mastery_after"] = after_state["mastery"].get(card, 0)
+    res["exp_after"] = after_state["player"]["exp"]
+    res["gold_after"] = after_state["player"]["gold"]
+    res["level_after"] = after_state["player"]["level"]
+    if quiz_result_shot:
+        s.shot(quiz_result_shot)
+
+    # Back to the 10-kanji grid: the card must show the new mastery %.
+    s.click("📋 목록", scene="VillageScene")
+    page.wait_for_timeout(600)
+    grid2 = s.study()
+    res["grid_after"] = {
+        "mode": grid2["mode"] if grid2 else None,
+        "card_mastery": next((c["mastery"] for c in grid2["cards"] if c["char"] == card), None) if grid2 else None,
+    }
+    exp_ok = res["exp_after"] == res["exp_before"] + 12 or res["level_after"] > res["level_before"]
+    layout_ok = all(not (lay and lay["overlaps"]) for lay in (res["detail_layout"], res["quiz_layout"]))
+    res["ok"] = bool(
+        res["grid_mode"] == "grid"
+        and res["cards"] >= 4
+        and res["detail_mode"] == "detail"
+        and res["detail_kanji"] == card
+        and res["quiz_mode"] == "quiz"
+        and reward
+        and reward["correct"]
+        and reward["expGained"] == 12
+        and reward["goldGained"] == 8
+        and res["mastery_after"] == min(100, res["mastery_before"] + 20)
+        and exp_ok
+        and res["gold_after"] == res["gold_before"] + 8
+        and res["grid_after"]["mode"] == "grid"
+        and res["grid_after"]["card_mastery"] == res["mastery_after"]
+        and layout_ok
+    )
+    s.note(f"[{tag}] study flow result: ok={res['ok']} reward={reward}")
+    return res
+
+
+def study_review_cycle(s: Session, page, card="食"):
+    """Wrong study answer adds the kanji to the review list; mastering it clears it."""
+    res = {}
+    before = s.state()
+    b = s.find(f"KANJI:{card}", scene="VillageScene")
+    if not b:
+        return {"ok": False, "reason": "card missing"}
+    page.mouse.click(b["x"], b["y"])
+    page.wait_for_timeout(500)
+    s.click("📝 학습 퀴즈 풀기", scene="VillageScene")
+    page.wait_for_timeout(450)
+    q = s.study()["quiz"]
+    wrong = next(i for i, o in enumerate(q["options"]) if o != q["answer"])
+    res["wrong_pick"] = q["options"][wrong]
+    res["right_answer"] = q["answer"]
+    s.click(f"{wrong + 1}.", scene="VillageScene")
+    page.wait_for_timeout(700)
+    after_wrong = s.state()
+    wrong_reward = s.study()["reward"]
+    s.shot("kotoba-quest-02-study-wrong.png")
+    res["review_before"] = before["review"]
+    res["mastery_before"] = before["mastery"].get(card, 0)
+    res["review_after_wrong"] = after_wrong["review"]
+    res["mastery_after_wrong"] = after_wrong["mastery"].get(card, 0)
+    res["wrong_reward"] = wrong_reward
+
+    # Retry and answer correctly: 20% mastery is already on the card from the first pass.
+    s.click("🔁", scene="VillageScene")
+    page.wait_for_timeout(450)
+    q2 = s.study()["quiz"]
+    idx = q2["options"].index(q2["answer"])
+    s.click(f"{idx + 1}.", scene="VillageScene")
+    page.wait_for_timeout(700)
+    after_ok = s.state()
+    ok_reward = s.study()["reward"]
+    res["review_after_mastery"] = after_ok["review"]
+    res["mastery_after_mastery"] = after_ok["mastery"].get(card, 0)
+    res["review_cleared"] = ok_reward["reviewCleared"] if ok_reward else None
+    res["ok"] = bool(
+        res["review_after_wrong"] == res["review_before"] + 1
+        and res["mastery_after_wrong"] == res["mastery_before"]
+        and res["mastery_after_mastery"] >= 40
+        and res["review_after_mastery"] == 0
+        and res["review_cleared"] == 1
+    )
+    s.click("📋 목록", scene="VillageScene")
+    page.wait_for_timeout(450)
+    return res
+
+
+def study_level_up(s: Session, page, card="水"):
+    """A correct study answer that crosses expNext must level the character up."""
+    b = s.find(f"KANJI:{card}", scene="VillageScene")
+    if not b:
+        return {"ok": False, "reason": "card missing"}
+    page.mouse.click(b["x"], b["y"])
+    page.wait_for_timeout(500)
+    s.click("📝 학습 퀴즈 풀기", scene="VillageScene")
+    page.wait_for_timeout(450)
+    q = s.study()["quiz"]
+    idx = q["options"].index(q["answer"])
+    s.click(f"{idx + 1}.", scene="VillageScene")
+    page.wait_for_timeout(700)
+    reward = s.study()["reward"]
+    after = s.state()
+    s.shot("kotoba-quest-02-study-levelup.png")
+    res = {
+        "reward": reward,
+        "level_after": after["player"]["level"],
+        "exp_after": after["player"]["exp"],
+        "exp_next": after["player"]["expNext"],
+        "ok": bool(reward and reward["levels"] == [2] and after["player"]["level"] == 2),
+    }
+    s.click("📋 목록", scene="VillageScene")
+    page.wait_for_timeout(400)
+    return res
+
+
 def play_desktop(p, browser, errors, results):
     ctx = browser.new_context(viewport={"width": 1280, "height": 800}, device_scale_factor=2)
     page = ctx.new_page()
@@ -405,11 +639,25 @@ def play_desktop(p, browser, errors, results):
         page.wait_for_timeout(300)
     s.shot("kotoba-quest-01b-village-npc.png")
     s.click("📖 한자 학당", scene="VillageScene")
-    page.wait_for_timeout(500)
+    page.wait_for_timeout(600)
     s.shot("kotoba-quest-02-study.png")
-    results["study_modal"] = True
-    page.keyboard.press("Escape")
-    page.wait_for_timeout(350)
+    results["study_grid_layout_desktop"] = s.study_overlap()
+    results["study_flow_desktop"] = study_flow(
+        s,
+        page,
+        results,
+        "desktop",
+        "kotoba-quest-02-study-detail.png",
+        "kotoba-quest-02-study-quiz.png",
+        "kotoba-quest-02-study-quiz-result.png",
+    )
+    results["study_modal"] = bool(results["study_flow_desktop"].get("ok"))
+    results["study_review_cycle"] = study_review_cycle(s, page)
+    # Seed EXP just below the level threshold so the next correct answer levels up.
+    page.evaluate("() => { window.kotobaQuest.characterSystem.data.player.exp = 56; }")
+    results["study_level_up"] = study_level_up(s, page)
+    s.click("닫기", scene="VillageScene")
+    page.wait_for_timeout(400)
 
     # --- shop
     s.walk(2.0)
@@ -464,7 +712,14 @@ def play_desktop(p, browser, errors, results):
     results["wrong_answer"] = wrong_answer_test(s)
 
     # --- answer every quiz correctly, screenshot the skill menu, attack
-    ok = battle_round(s, on_skill=lambda: s.shot("kotoba-quest-03c-battle-skills.png"))
+    def on_skill():
+        s.shot("kotoba-quest-03c-battle-skills.png")
+        sk = s.skill()
+        results["battle_skill_menu"] = sk
+        results["mastery_bonus_in_battle"] = bool(sk and "숙련 보너스" in sk.get("bonus", ""))
+        s.note(f"skill menu: {sk}")
+
+    ok = battle_round(s, on_skill=on_skill)
     s.note(f"battle finished: {ok}")
     results["battle_victory"] = ok
     page.wait_for_timeout(1000)
@@ -553,10 +808,20 @@ def play_mobile(p, browser, errors, results):
     s.shot("kotoba-quest-04c-mobile-context.png")
     if ctx_btn:
         page.mouse.click(ctx_btn["x"], ctx_btn["y"])
-        page.wait_for_timeout(600)
+        page.wait_for_timeout(700)
         s.shot("kotoba-quest-04d-mobile-study.png")
+        results["study_grid_layout_mobile"] = s.study_overlap()
+        results["study_flow_mobile"] = study_flow(
+            s,
+            page,
+            results,
+            "mobile",
+            "kotoba-quest-04d2-mobile-study-detail.png",
+            "kotoba-quest-04d3-mobile-study-quiz.png",
+            "kotoba-quest-04d4-mobile-study-quiz-result.png",
+        )
         s.click("닫기", scene="VillageScene")
-        page.wait_for_timeout(350)
+        page.wait_for_timeout(400)
 
     # continue to portal using the pad (hold long)
     for _ in range(6):
@@ -578,7 +843,7 @@ def play_mobile(p, browser, errors, results):
     if "BattleScene" in s.state()["active"]:
         page.wait_for_timeout(2200)
         s.shot("kotoba-quest-04f-mobile-battle.png")
-        battle_round(s, max_rounds=12)
+        battle_round(s, on_skill=lambda: results.__setitem__("battle_skill_menu_mobile", s.skill()))
         page.wait_for_timeout(1200)
         s.shot("kotoba-quest-04g-mobile-result.png")
         results["mobile_battle"] = True

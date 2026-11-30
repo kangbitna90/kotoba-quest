@@ -238,6 +238,14 @@ export class CharacterSystem {
     this.data.review.splice(index, 1);
   }
 
+  /** Drops every review entry for one kanji; returns how many were removed. */
+  clearReview(kanji: string): number {
+    if (!this.data) return 0;
+    const before = this.data.review.length;
+    this.data.review = this.data.review.filter((r) => r.kanji !== kanji);
+    return before - this.data.review.length;
+  }
+
   recordAnswer(correct: boolean): void {
     if (!this.data) return;
     if (correct) {

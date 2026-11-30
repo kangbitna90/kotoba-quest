@@ -64,6 +64,8 @@ export class BattleScene extends Phaser.Scene {
 
   private correctThisBattle = 0;
   private answeredChars = new Set<string>();
+  /** Skill-menu line showing the studied kanji's mastery bonus (verify hook). */
+  public skillBonusLabel = '';
 
   constructor() {
     super('BattleScene');
@@ -508,9 +510,10 @@ export class BattleScene extends Phaser.Scene {
     const p = characterSystem.player;
 
     this.content.add(this.add.text(pad, top + 12, '⚔️ 공격 기회!', tx(narrow ? 16 : 18, '#ffe9a8', true)));
+    this.skillBonusLabel = `콤보 x${p.combo} · 숙련 보너스 +${Math.round(characterSystem.masteryOf(this.quiz.kanjiId) / 5)}%`;
     this.content.add(
       this.add
-        .text(W - pad, top + 14, `콤보 x${p.combo} · 숙련 보너스 +${Math.round(characterSystem.masteryOf(this.quiz.kanjiId) / 5)}%`, tx(10, '#c9d6ff'))
+        .text(W - pad, top + 14, this.skillBonusLabel, tx(10, '#c9d6ff'))
         .setOrigin(1, 0),
     );
 

@@ -4,6 +4,12 @@ export interface KanjiWord {
   meaning: string;
 }
 
+export interface KanjiExample {
+  jp: string;
+  reading: string;
+  ko: string;
+}
+
 export interface KanjiEntry {
   id: string;
   char: string;
@@ -13,6 +19,7 @@ export interface KanjiEntry {
   strokes: number;
   grade?: number;
   words: KanjiWord[];
+  example?: KanjiExample;
 }
 
 interface KanjiFile {

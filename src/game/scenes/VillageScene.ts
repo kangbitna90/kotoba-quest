@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
 import { characterSystem } from '../../systems/CharacterSystem';
 import { SaveSystem } from '../../systems/SaveSystem';
-import { KanjiDatabase } from '../../learning/KanjiDatabase';
+import { KanjiDatabase, type KanjiEntry } from '../../learning/KanjiDatabase';
+import { QuizEngine, type Quiz } from '../../learning/QuizEngine';
 import { Hud } from '../../ui/Hud';
 import { UiButton } from '../../ui/UiButton';
-import { PALETTE, darken, drawPanel, tx } from '../../ui/theme';
+import { PALETTE, darken, drawPanel, lighten, tx } from '../../ui/theme';
 import { cameraOffset, textureScale, view } from '../../render/retina';
 
 type InteractableId = 'teacher' | 'merchant' | 'portal';
@@ -18,6 +19,31 @@ interface Interactable {
 }
 
 const WORLD_W = 2800;
+
+/** Rewards for passing a 한자 학당 study quiz. */
+const STUDY_MASTERY_GAIN = 20;
+const STUDY_EXP_REWARD = 12;
+const STUDY_GOLD_REWARD = 8;
+/** Mastery at which a kanji counts as 숙달 and leaves the review list. */
+const MASTERED_THRESHOLD = 40;
+
+type StudyMode = 'grid' | 'detail' | 'quiz';
+
+interface StudyAnswer {
+  chosen: number;
+  correct: boolean;
+  masteryBefore: number;
+  masteryAfter: number;
+  levels: number[];
+  reviewCleared: number;
+}
+
+interface StudyState {
+  mode: StudyMode;
+  entry: KanjiEntry | null;
+  quiz: Quiz | null;
+  answer: StudyAnswer | null;
+}
 
 export class VillageScene extends Phaser.Scene {
   private player!: Phaser.Physics.Arcade.Sprite;
@@ -41,6 +67,31 @@ export class VillageScene extends Phaser.Scene {
   private uiRoot!: Phaser.GameObjects.Container;
   private bgRoot!: Phaser.GameObjects.Container;
   private db = KanjiDatabase.instance;
+  private quizEngine = new QuizEngine(KanjiDatabase.instance);
+  private study: StudyState = { mode: 'grid', entry: null, quiz: null, answer: null };
+  private studyQueued = false;
+  private studyPage = 0;
+  private studyReviewOnly = false;
+  // Read by scripts/verify.py to drive and check the study flow end to end.
+  public studyMode: StudyMode = 'grid';
+  public studyKanji: string | null = null;
+  public studyQuiz: Quiz | null = null;
+  public studyAnswerIndex: number | null = null;
+  public studyReward:
+    | {
+        correct: boolean;
+        masteryBefore: number;
+        masteryAfter: number;
+        expGained: number;
+        goldGained: number;
+        levels: number[];
+        reviewCleared: number;
+        level: number;
+        totalExp: number;
+        goldTotal: number;
+      }
+    | null = null;
+  public studyCards: Array<{ char: string; container: Phaser.GameObjects.Container }> = [];
 
   constructor() {
     super('VillageScene');
@@ -676,6 +727,11 @@ export class VillageScene extends Phaser.Scene {
     if (!this.modal) return;
     const modal = this.modal;
     this.modal = null;
+    this.study = { mode: 'grid', entry: null, quiz: null, answer: null };
+    this.studyPage = 0;
+    this.studyReviewOnly = false;
+    this.studyCards = [];
+    this.syncStudyHooks();
     this.tweens.add({
       targets: modal,
       alpha: 0,
@@ -714,6 +770,124 @@ export class VillageScene extends Phaser.Scene {
   // ------------------------------------------------------------ study modal
   private openStudyModal(): void {
     if (this.modal) return;
+    this.study = { mode: 'grid', entry: null, quiz: null, answer: null };
+    this.studyPage = 0;
+    this.studyReviewOnly = false;
+    this.syncStudyHooks();
+    this.renderStudy();
+  }
+
+  /** Rebuilds the study modal from `this.study` (grid, detail or quiz). */
+  private renderStudy(): void {
+    if (this.modal) {
+      this.modal.destroy(true);
+      this.modal = null;
+    }
+    this.studyCards = [];
+    if (this.study.mode === 'detail' && !this.study.entry) this.study.mode = 'grid';
+    if (this.study.mode === 'quiz' && (!this.study.entry || !this.study.quiz)) this.study.mode = 'grid';
+    if (this.study.mode === 'grid') this.buildStudyGrid();
+    else if (this.study.mode === 'detail') this.buildStudyDetail();
+    else this.buildStudyQuiz();
+    this.syncStudyHooks();
+  }
+
+  /** Re-renders on the next tick so a tapped card can finish its pointer event. */
+  private scheduleStudyRender(): void {
+    if (this.studyQueued) return;
+    this.studyQueued = true;
+    this.time.delayedCall(30, () => {
+      this.studyQueued = false;
+      if (!this.modal) return;
+      this.renderStudy();
+    });
+  }
+
+  /** Publishes the study state for the automated verification hooks. */
+  private syncStudyHooks(): void {
+    this.studyMode = this.study.mode;
+    this.studyKanji = this.study.entry?.char ?? null;
+    this.studyQuiz = this.study.quiz
+      ? { ...this.study.quiz, options: [...this.study.quiz.options] }
+      : null;
+    this.studyAnswerIndex = this.study.answer ? this.study.answer.chosen : null;
+    const ans = this.study.answer;
+    const p = characterSystem.data?.player;
+    this.studyReward = ans
+      ? {
+          correct: ans.correct,
+          masteryBefore: ans.masteryBefore,
+          masteryAfter: ans.masteryAfter,
+          expGained: ans.correct ? STUDY_EXP_REWARD : 0,
+          goldGained: ans.correct ? STUDY_GOLD_REWARD : 0,
+          levels: [...ans.levels],
+          reviewCleared: ans.reviewCleared,
+          level: p?.level ?? 1,
+          totalExp: p?.exp ?? 0,
+          goldTotal: p?.gold ?? 0,
+        }
+      : null;
+  }
+
+  private playerLine(): string {
+    const p = characterSystem.player;
+    return `Lv.${p.level} · EXP ${p.exp}/${p.expNext} · ${p.gold} G`;
+  }
+
+  private masteryStatus(char: string): { label: string; color: string; fill: number } {
+    const m = characterSystem.masteryOf(char);
+    const inReview = (characterSystem.data?.review ?? []).some((r) => r.kanji === char);
+    if (m >= 100) return { label: '완전 숙달', color: '#7cf0c8', fill: 0x14523c };
+    if (inReview) return { label: '복습 필요', color: '#ffb4b4', fill: 0x4a1d28 };
+    if (m >= MASTERED_THRESHOLD) return { label: '숙달', color: '#ffe066', fill: 0x4a3a10 };
+    if (m > 0) return { label: '학습 완료', color: '#9fd8ff', fill: 0x14284a };
+    return { label: '미학습', color: '#a9b6d8', fill: 0x1d2440 };
+  }
+
+  private statusChip(
+    x: number,
+    y: number,
+    status: { label: string; color: string; fill: number },
+    size = 10,
+  ): Phaser.GameObjects.Container {
+    const text = this.add.text(0, 0, status.label, tx(size, status.color, true)).setOrigin(0.5);
+    const w = Math.max(58, text.width + 20);
+    const h = size + 14;
+    const g = this.add.graphics();
+    g.fillStyle(status.fill, 0.95);
+    g.fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+    g.lineStyle(1.2, lighten(status.fill, 0.45), 0.9);
+    g.strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+    const chip = this.add.container(x, y, [g, text]);
+    chip.setData('chipWidth', w);
+    return chip;
+  }
+
+  private masteryBar(
+    x: number,
+    y: number,
+    width: number,
+    value: number,
+    height = 12,
+  ): Phaser.GameObjects.Container {
+    const g = this.add.graphics();
+    g.fillStyle(0x0a0f22, 1);
+    g.fillRoundedRect(0, 0, width, height, height / 2);
+    const clamped = Math.min(100, Math.max(0, value));
+    if (clamped > 0) {
+      const fillW = Math.max(height, (width * clamped) / 100);
+      g.fillStyle(clamped >= 100 ? PALETTE.green : clamped >= MASTERED_THRESHOLD ? PALETTE.gold : 0x5b6ba8, 1);
+      g.fillRoundedRect(0, 0, fillW, height, height / 2);
+      g.fillStyle(0xffffff, 0.16);
+      g.fillRoundedRect(2, 2, Math.max(0, fillW - 4), height * 0.35, height * 0.2);
+    }
+    g.lineStyle(1, PALETTE.borderSoft, 0.9);
+    g.strokeRoundedRect(0, 0, width, height, height / 2);
+    return this.add.container(x, y, [g]);
+  }
+
+  // ---------------------------------------------------------- study: grid
+  private buildStudyGrid(): void {
     const { width, height } = view;
     const compact = width < 760;
     const cols = compact ? 2 : 5;
@@ -724,7 +898,7 @@ export class VillageScene extends Phaser.Scene {
     const gap = compact ? 8 : 10;
     const cardW = (panelW - pad * 2 - gap * (cols - 1)) / cols;
     const cardH = compact ? Math.min(200, Math.round((height - 300) / 2)) : 226;
-    const headerH = compact ? 78 : 88;
+    const headerH = compact ? 86 : 92;
     const footerH = 58;
     const panelH = headerH + cardH * rows + gap * (rows - 1) + footerH + pad;
 
@@ -732,41 +906,49 @@ export class VillageScene extends Phaser.Scene {
     const top = -panelH / 2;
 
     panel.add(
-      this.add.text(-panelW / 2 + pad, top + 16, '📖 한자 학당', tx(compact ? 18 : 24, '#ffe9a8', true)),
+      this.add.text(-panelW / 2 + pad, top + (compact ? 16 : 20), '📖 한자 학당', tx(compact ? 18 : 24, '#ffe9a8', true)),
     );
     panel.add(
       this.add.text(
         -panelW / 2 + pad,
-        top + (compact ? 44 : 50),
+        top + (compact ? 42 : 50),
         compact
           ? `${this.db.level} 기초 ${this.db.entries.length}자 · 음독·훈독·단어`
           : `${this.db.level} 기초 ${this.db.entries.length}자 · 교관이 음독·훈독·단어와 숙련도를 가르쳐 줍니다`,
         tx(compact ? 10 : 12, PALETTE.textDim),
       ),
     );
+    panel.add(
+      this.add.text(
+        -panelW / 2 + pad,
+        top + (compact ? 61 : 70),
+        compact ? '카드를 탭하면 상세 학습 + 퀴즈' : '카드를 클릭하면 상세 학습과 4지선다 퀴즈가 열립니다',
+        tx(compact ? 9.5 : 10.5, '#ffd166', true),
+      ),
+    );
 
     const avg = characterSystem.averageMastery([...this.db.chars]);
     const avgChip = this.add.graphics();
     avgChip.fillStyle(0x1d2a55, 0.95);
-    avgChip.fillRoundedRect(panelW / 2 - pad - 150, top + 20, 150, 30, 15);
+    avgChip.fillRoundedRect(panelW / 2 - pad - 150, top + (compact ? 18 : 24), 150, 30, 15);
     avgChip.lineStyle(1.5, PALETTE.goldDeep, 0.7);
-    avgChip.strokeRoundedRect(panelW / 2 - pad - 150, top + 20, 150, 30, 15);
+    avgChip.strokeRoundedRect(panelW / 2 - pad - 150, top + (compact ? 18 : 24), 150, 30, 15);
     panel.add(avgChip);
     panel.add(
       this.add
-        .text(panelW / 2 - pad - 75, top + 35, `평균 숙련도 ${avg}%`, tx(compact ? 10 : 11, '#ffe9a8', true))
+        .text(panelW / 2 - pad - 75, top + (compact ? 33 : 39), `평균 숙련도 ${avg}%`, tx(compact ? 10 : 11, '#ffe9a8', true))
         .setOrigin(0.5),
     );
 
     const content = this.add.container(0, 0);
     panel.add(content);
 
-    let page = 0;
-    let reviewOnly = false;
-    const reviewSet = new Set((characterSystem.data?.review ?? []).map((r) => r.kanji));
+    let page = this.studyPage;
+    let reviewOnly = this.studyReviewOnly;
+    const allEntries = [...this.db.entries];
     const footerY = panelH / 2 - footerH / 2 - 2;
 
-    const pageText = this.add.text(compact ? 0 : 0, footerY, '1 / 1', tx(12, PALETTE.textDim, true)).setOrigin(0.5);
+    const pageText = this.add.text(0, footerY, '1 / 1', tx(12, PALETTE.textDim, true)).setOrigin(0.5);
     panel.add(pageText);
 
     const prevBtn = new UiButton(this, compact ? -44 : -90, footerY, {
@@ -802,21 +984,19 @@ export class VillageScene extends Phaser.Scene {
     const reviewBtn = new UiButton(this, -panelW / 2 + pad + (compact ? 40 : 66), footerY, {
       width: compact ? 78 : 130,
       height: 38,
-      label: `복습 ${reviewSet.size}`,
+      label: '복습 0',
       fontSize: compact ? 10 : 11,
       variant: 'ghost',
       onClick: () => {
         reviewOnly = !reviewOnly;
         page = 0;
-        reviewBtn.setLabel(reviewOnly ? '전체 보기' : `복습 ${reviewSet.size}`);
-        reviewBtn.setSelected(reviewOnly);
         renderPage();
       },
     });
     panel.add([prevBtn, nextBtn, closeBtn, reviewBtn]);
 
     const emptyText = this.add
-      .text(0, top + headerH + cardH * 0.5, '복습할 한자가 아직 없습니다.\n전투에서 틀린 한자가 여기에 모입니다.', {
+      .text(0, top + headerH + cardH * 0.5, '복습할 한자가 아직 없습니다.\n전투나 학습 퀴즈에서 틀린 한자가 여기에 모입니다.', {
         ...tx(12, PALETTE.textDim),
         align: 'center',
         lineSpacing: 6,
@@ -830,10 +1010,14 @@ export class VillageScene extends Phaser.Scene {
     const startY = top + headerH + cardH / 2;
 
     const renderPage = () => {
+      this.studyPage = page;
+      this.studyReviewOnly = reviewOnly;
+      const reviewSet = new Set((characterSystem.data?.review ?? []).map((r) => r.kanji));
+      reviewBtn.setLabel(reviewOnly ? '전체 보기' : `복습 ${reviewSet.size}`);
+      reviewBtn.setSelected(reviewOnly);
       content.removeAll(true);
-      const list = reviewOnly
-        ? [...this.db.entries].filter((e) => reviewSet.has(e.char))
-        : [...this.db.entries];
+      this.studyCards = [];
+      const list = reviewOnly ? allEntries.filter((e) => reviewSet.has(e.char)) : allEntries;
       const pages = Math.max(1, Math.ceil(list.length / perPage));
       if (page < 0) page = pages - 1;
       if (page >= pages) page = 0;
@@ -858,10 +1042,11 @@ export class VillageScene extends Phaser.Scene {
     cy: number,
     w: number,
     h: number,
-    entry: { char: string; on: string[]; kun: string[]; meaning: string; words: { word: string; reading: string; meaning: string }[] },
+    entry: KanjiEntry,
     compact: boolean,
   ): Phaser.GameObjects.Container {
     const c = this.add.container(cx, cy);
+    c.setData('kanjiChar', entry.char);
     const g = this.add.graphics();
     g.fillStyle(0x18213f, 1);
     g.fillRoundedRect(-w / 2, -h / 2, w, h, 12);
@@ -872,20 +1057,26 @@ export class VillageScene extends Phaser.Scene {
     c.add(g);
 
     c.add(this.add.text(0, -h / 2 + 12 + h * 0.17, entry.char, tx(compact ? 34 : 42, '#ffffff', true)).setOrigin(0.5));
+    c.add(
+      this.add
+        .text(w / 2 - 10, -h / 2 + 10, '▾ 학습', tx(compact ? 8.5 : 9.5, '#ffd166', true))
+        .setOrigin(1, 0),
+    );
 
+    const status = this.masteryStatus(entry.char);
     const mastery = characterSystem.masteryOf(entry.char);
     const lineY = -h / 2 + h * 0.44;
-    const lineH = compact ? 17 : 19;
+    const lineH = compact ? 16 : 19;
     c.add(
-      this.add.text(-w / 2 + 10, lineY, `음독 ${entry.on.join(' · ')}`, tx(compact ? 10 : 11, '#ffd166')).setOrigin(0, 0),
+      this.add.text(-w / 2 + 10, lineY, `음독 ${entry.on.join(' · ')}`, tx(compact ? 9.5 : 11, '#ffd166')).setOrigin(0, 0),
     );
     c.add(
-      this.add.text(-w / 2 + 10, lineY + lineH, `훈독 ${entry.kun.join(' · ')}`, tx(compact ? 10 : 11, '#9fd8ff')).setOrigin(0, 0),
+      this.add.text(-w / 2 + 10, lineY + lineH, `훈독 ${entry.kun.join(' · ')}`, tx(compact ? 9.5 : 11, '#9fd8ff')).setOrigin(0, 0),
     );
     c.add(
       this.add
         .text(-w / 2 + 10, lineY + lineH * 2, `뜻 ${entry.meaning}`, {
-          ...tx(compact ? 10 : 11, '#eef3ff'),
+          ...tx(compact ? 9.5 : 11, '#eef3ff'),
           wordWrap: { width: w - 20, useAdvancedWrap: true },
         })
         .setOrigin(0, 0),
@@ -894,27 +1085,452 @@ export class VillageScene extends Phaser.Scene {
     const word = entry.words[0];
     c.add(
       this.add
-        .text(-w / 2 + 10, h / 2 - 52, `${word.word} · ${word.reading}`, {
+        .text(-w / 2 + 10, h / 2 - 58, `${word.word} · ${word.reading}`, {
           ...tx(compact ? 9.5 : 10.5, PALETTE.textDim),
           wordWrap: { width: w - 20, useAdvancedWrap: true },
         })
         .setOrigin(0, 0),
     );
+    c.add(this.add.text(-w / 2 + 10, h / 2 - 42, status.label, tx(compact ? 9 : 9.5, status.color, true)).setOrigin(0, 0));
 
     const barW = w - 20;
-    const barY = h / 2 - 26;
+    const barY = h / 2 - 24;
     const bar = this.add.graphics();
     bar.fillStyle(0x0a0f22, 1);
     bar.fillRoundedRect(-w / 2 + 10, barY, barW, 10, 5);
-    bar.fillStyle(mastery >= 80 ? PALETTE.green : mastery >= 40 ? PALETTE.gold : 0x5b6ba8, 1);
+    bar.fillStyle(mastery >= 80 ? PALETTE.green : mastery >= MASTERED_THRESHOLD ? PALETTE.gold : 0x5b6ba8, 1);
     bar.fillRoundedRect(-w / 2 + 10, barY, Math.max(mastery > 0 ? 6 : 0, (barW * mastery) / 100), 10, 5);
     c.add(bar);
     c.add(
       this.add
-        .text(w / 2 - 10, barY - 4, `${mastery}%`, tx(compact ? 9 : 10, PALETTE.textDim, true))
+        .text(w / 2 - 10, barY - 3, `${mastery}%`, tx(compact ? 9 : 10, PALETTE.textDim, true))
         .setOrigin(1, 1),
     );
+
+    // Hover / press frame — the whole card is the tap target.
+    const hover = this.add.graphics();
+    hover.lineStyle(3, PALETTE.gold, 0.95);
+    hover.strokeRoundedRect(-w / 2 - 1, -h / 2 - 1, w + 2, h + 2, 13);
+    hover.setVisible(false);
+    c.add(hover);
+
+    const hit = this.add.zone(0, 0, w, h).setOrigin(0.5);
+    // Explicit centred hit area: the auto one starts at the zone's origin, which
+    // would leave only the bottom-right quadrant tappable.
+    hit.setInteractive(new Phaser.Geom.Rectangle(-w / 2, -h / 2, w, h), Phaser.Geom.Rectangle.Contains);
+    if (hit.input) hit.input.cursor = 'pointer';
+    c.add(hit);
+    hit.on('pointerover', () => hover.setVisible(true));
+    hit.on('pointerout', () => {
+      hover.setVisible(false);
+      hover.setAlpha(1);
+    });
+    hit.on('pointerdown', () => hover.setAlpha(0.55));
+    hit.on('pointerup', () => {
+      hover.setAlpha(1);
+      if (this.modal && this.study.mode === 'grid') this.openStudyDetail(entry.char);
+    });
+
+    this.studyCards.push({ char: entry.char, container: c });
     return c;
+  }
+
+  // --------------------------------------------------------- study: detail
+  private openStudyDetail(char: string): void {
+    const entry = this.db.getByChar(char);
+    if (!entry) return;
+    this.study = { mode: 'detail', entry, quiz: null, answer: null };
+    this.scheduleStudyRender();
+  }
+
+  private backToStudyList(): void {
+    this.study = { mode: 'grid', entry: null, quiz: null, answer: null };
+    this.scheduleStudyRender();
+  }
+
+  private buildStudyDetail(): void {
+    const entry = this.study.entry;
+    if (!entry) {
+      this.study.mode = 'grid';
+      this.renderStudy();
+      return;
+    }
+    const { width, height } = view;
+    const compact = width < 760;
+    const panelW = Math.min(width - 20, compact ? 388 : 1120);
+    const panelH = compact ? Math.min(height - 20, 560) : 430;
+    const pad = compact ? 16 : 28;
+    const panel = this.modalShell(panelW, panelH);
+    const top = -panelH / 2;
+    const left = -panelW / 2 + pad;
+    const right = panelW / 2 - pad;
+    const status = this.masteryStatus(entry.char);
+    const mastery = characterSystem.masteryOf(entry.char);
+    const inReview = (characterSystem.data?.review ?? []).some((r) => r.kanji === entry.char);
+
+    panel.add(
+      this.add.text(left, top + (compact ? 14 : 20), `📖 ${entry.char} · ${entry.meaning}`, tx(compact ? 17 : 24, '#ffe9a8', true)),
+    );
+    const badge = this.statusChip(0, top + (compact ? 25 : 32), status, compact ? 9.5 : 11);
+    badge.setX(right - ((badge.getData('chipWidth') as number) ?? 60) / 2 - 2);
+    panel.add(badge);
+    panel.add(
+      this.add.text(
+        left,
+        top + (compact ? 42 : 58),
+        compact ? `N5 · ${entry.strokes}획` : `N5 기초 한자 · ${entry.strokes}획 · 음독 ${entry.on.length}개 · 훈독 ${entry.kun.length}개`,
+        tx(compact ? 10 : 11.5, PALETTE.textDim),
+      ),
+    );
+    panel.add(this.add.text(right, top + (compact ? 42 : 58), this.playerLine(), tx(compact ? 9.5 : 11, '#ffd166', true)).setOrigin(1, 0));
+
+    if (compact) {
+      const tileY = top + 64;
+      const tileSize = 96;
+      const tile = this.add.graphics();
+      tile.fillStyle(0x18213f, 1);
+      tile.fillRoundedRect(left, tileY, tileSize, tileSize, 14);
+      tile.lineStyle(1.5, PALETTE.border, 1);
+      tile.strokeRoundedRect(left, tileY, tileSize, tileSize, 14);
+      panel.add(tile);
+      panel.add(this.add.text(left + tileSize / 2, tileY + tileSize / 2, entry.char, tx(52, '#ffffff', true)).setOrigin(0.5));
+
+      const rx = left + tileSize + 16;
+      panel.add(this.add.text(rx, tileY + 8, `음독  ${entry.on.join(' · ')}`, tx(10.5, '#ffd166', true)));
+      panel.add(this.add.text(rx, tileY + 29, `훈독  ${entry.kun.join(' · ')}`, tx(10.5, '#9fd8ff', true)));
+      panel.add(this.add.text(rx, tileY + 50, `획수  ${entry.strokes}획`, tx(10.5, '#c9d6ff')));
+      panel.add(this.add.text(rx, tileY + 71, `뜻  ${entry.meaning}`, { ...tx(10.5, '#eef3ff'), wordWrap: { width: panelW - pad * 2 - tileSize - 16, useAdvancedWrap: true } }));
+
+      let y = tileY + tileSize + 14;
+      panel.add(this.add.text(left, y, `숙련도 ${mastery}%`, tx(11, '#eaf0ff', true)));
+      if (inReview) {
+        panel.add(this.add.text(right, y + 1, '복습 목록에 포함', tx(9.5, '#ffb4b4')).setOrigin(1, 0));
+      }
+      y += 18;
+      panel.add(this.masteryBar(left, y, panelW - pad * 2, mastery, 12));
+      y += 24;
+      panel.add(this.add.text(left, y, `관련 단어 ${entry.words.length}`, tx(11, '#ffe9a8', true)));
+      y += 18;
+      entry.words.slice(0, 4).forEach((w) => {
+        panel.add(this.add.text(left, y, w.word, tx(11.5, '#ffffff', true)));
+        panel.add(this.add.text(left + 104, y + 1, w.reading, tx(10, PALETTE.textDim)));
+        panel.add(this.add.text(right, y, w.meaning, tx(10.5, '#c9d6ff')).setOrigin(1, 0));
+        y += 22;
+      });
+
+      y += 6;
+      const exH = 82;
+      const ex = this.add.graphics();
+      ex.fillStyle(0x0e1630, 0.95);
+      ex.fillRoundedRect(left, y, panelW - pad * 2, exH, 12);
+      ex.lineStyle(1, PALETTE.borderSoft, 0.9);
+      ex.strokeRoundedRect(left, y, panelW - pad * 2, exH, 12);
+      panel.add(ex);
+      panel.add(this.add.text(left + 12, y + 8, '예문', tx(9, '#ffd166', true)));
+      if (entry.example) {
+        panel.add(
+          this.add.text(left + 12, y + 23, entry.example.jp, {
+            ...tx(12.5, '#ffffff'),
+            wordWrap: { width: panelW - pad * 2 - 24, useAdvancedWrap: true },
+          }),
+        );
+        panel.add(this.add.text(left + 12, y + 46, entry.example.reading, tx(9.5, PALETTE.textDim)));
+        panel.add(this.add.text(left + 12, y + 61, entry.example.ko, tx(10, '#9fd8ff')));
+      }
+
+      const footer = panelH / 2;
+      const quizBtn = new UiButton(this, 0, footer - 92, {
+        width: panelW - pad * 2,
+        height: 48,
+        label: '📝 학습 퀴즈 풀기',
+        fontSize: 14,
+        variant: 'gold',
+        onClick: () => this.openStudyQuiz(),
+      });
+      const backBtn = new UiButton(this, left + 88, footer - 40, {
+        width: 168,
+        height: 40,
+        label: '← 목록으로',
+        fontSize: 12,
+        variant: 'ghost',
+        onClick: () => this.backToStudyList(),
+      });
+      const closeBtn = new UiButton(this, right - 74, footer - 40, {
+        width: 140,
+        height: 40,
+        label: '닫기 (E)',
+        fontSize: 12,
+        variant: 'ghost',
+        onClick: () => this.closeModal(),
+      });
+      panel.add([quizBtn, backBtn, closeBtn]);
+      return;
+    }
+
+    // ---- desktop: three columns, footer row
+    const tileX = left;
+    const tileY = top + 86;
+    const tileSize = 208;
+    const tile = this.add.graphics();
+    tile.fillStyle(0x18213f, 1);
+    tile.fillRoundedRect(tileX, tileY, tileSize, tileSize, 18);
+    tile.lineStyle(1.5, PALETTE.border, 1);
+    tile.strokeRoundedRect(tileX, tileY, tileSize, tileSize, 18);
+    panel.add(tile);
+    panel.add(this.add.text(tileX + tileSize / 2, tileY + tileSize / 2, entry.char, tx(96, '#ffffff', true)).setOrigin(0.5));
+
+    let my = tileY + tileSize + 16;
+    panel.add(this.add.text(tileX, my, `숙련도 ${mastery}%`, tx(12, '#eaf0ff', true)));
+    if (inReview) {
+      panel.add(this.add.text(tileX + tileSize, my + 1, '복습 목록', tx(9.5, '#ffb4b4')).setOrigin(1, 0));
+    }
+    my += 20;
+    panel.add(this.masteryBar(tileX, my, tileSize, mastery, 12));
+
+    const readX = left + 250;
+    panel.add(this.add.text(readX, top + 82, '읽기', tx(12, '#ffd166', true)));
+    panel.add(this.add.text(readX, top + 106, '음독', tx(10.5, PALETTE.textDim)));
+    panel.add(this.add.text(readX + 54, top + 102, entry.on.join(' · '), tx(16, '#ffd166', true)));
+    panel.add(this.add.text(readX, top + 136, '훈독', tx(10.5, PALETTE.textDim)));
+    panel.add(this.add.text(readX + 54, top + 132, entry.kun.join(' · '), tx(16, '#9fd8ff', true)));
+    panel.add(this.add.text(readX, top + 166, '획수', tx(10.5, PALETTE.textDim)));
+    panel.add(this.add.text(readX + 54, top + 162, `${entry.strokes}획`, tx(16, '#eef3ff')));
+
+    const ex = this.add.graphics();
+    ex.fillStyle(0x0e1630, 0.95);
+    ex.fillRoundedRect(readX - 12, top + 202, 412, 100, 14);
+    ex.lineStyle(1, PALETTE.borderSoft, 0.9);
+    ex.strokeRoundedRect(readX - 12, top + 202, 412, 100, 14);
+    panel.add(ex);
+    panel.add(this.add.text(readX, top + 214, '예문', tx(10, '#ffd166', true)));
+    if (entry.example) {
+      panel.add(this.add.text(readX, top + 234, entry.example.jp, { ...tx(15, '#ffffff'), wordWrap: { width: 380, useAdvancedWrap: true } }));
+      panel.add(this.add.text(readX, top + 258, entry.example.reading, tx(10.5, PALETTE.textDim)));
+      panel.add(this.add.text(readX, top + 276, entry.example.ko, tx(11.5, '#9fd8ff')));
+    }
+
+    const wordX = panelW / 2 - pad - 400;
+    panel.add(this.add.text(wordX, top + 82, `관련 단어 ${entry.words.length}`, tx(12, '#ffd166', true)));
+    entry.words.slice(0, 4).forEach((w, i) => {
+      const wy = top + 110 + i * 40;
+      panel.add(this.add.text(wordX, wy, w.word, tx(14, '#ffffff', true)));
+      panel.add(this.add.text(wordX + 130, wy + 3, w.reading, tx(11, PALETTE.textDim)));
+      panel.add(this.add.text(wordX, wy + 20, w.meaning, tx(11, '#c9d6ff')));
+    });
+
+    const footerY = panelH / 2 - 40;
+    const backBtn = new UiButton(this, left + 90, footerY, {
+      width: 180,
+      height: 44,
+      label: '← 목록으로',
+      fontSize: 13,
+      variant: 'ghost',
+      onClick: () => this.backToStudyList(),
+    });
+    const quizBtn = new UiButton(this, 60, footerY, {
+      width: 320,
+      height: 46,
+      label: '📝 학습 퀴즈 풀기',
+      fontSize: 15,
+      variant: 'gold',
+      onClick: () => this.openStudyQuiz(),
+    });
+    const closeBtn = new UiButton(this, right - 56, footerY, {
+      width: 112,
+      height: 42,
+      label: '닫기 (E)',
+      fontSize: 12,
+      variant: 'ghost',
+      onClick: () => this.closeModal(),
+    });
+    panel.add([backBtn, quizBtn, closeBtn]);
+  }
+
+  // ----------------------------------------------------------- study: quiz
+  private openStudyQuiz(): void {
+    const entry = this.study.entry;
+    if (!entry) return;
+    const quiz = this.quizEngine.generateFor(entry.char);
+    if (!quiz) return;
+    this.study = { mode: 'quiz', entry, quiz, answer: null };
+    this.scheduleStudyRender();
+  }
+
+  private answerStudyQuiz(index: number): void {
+    const st = this.study;
+    const entry = st.entry;
+    if (!entry || st.mode !== 'quiz' || !st.quiz || st.answer) return;
+    const correct = st.quiz.options[index] === st.quiz.answer;
+    const before = characterSystem.masteryOf(entry.char);
+    if (correct) {
+      const after = characterSystem.addMastery(entry.char, STUDY_MASTERY_GAIN);
+      const levelResult = characterSystem.gainExp(STUDY_EXP_REWARD);
+      characterSystem.gainGold(STUDY_GOLD_REWARD);
+      characterSystem.recordAnswer(true);
+      const cleared = after >= MASTERED_THRESHOLD ? characterSystem.clearReview(entry.char) : 0;
+      SaveSystem.save(characterSystem.data);
+      st.answer = {
+        chosen: index,
+        correct: true,
+        masteryBefore: before,
+        masteryAfter: after,
+        levels: levelResult.levels,
+        reviewCleared: cleared,
+      };
+      this.hud.pingGold();
+    } else {
+      characterSystem.recordAnswer(false);
+      characterSystem.addReview(entry.char, st.quiz.word ?? st.quiz.prompt);
+      SaveSystem.save(characterSystem.data);
+      st.answer = {
+        chosen: index,
+        correct: false,
+        masteryBefore: before,
+        masteryAfter: before,
+        levels: [],
+        reviewCleared: 0,
+      };
+    }
+    this.refreshHud();
+    this.scheduleStudyRender();
+  }
+
+  private buildStudyQuiz(): void {
+    const entry = this.study.entry;
+    const quiz = this.study.quiz;
+    if (!entry || !quiz) {
+      this.study.mode = 'grid';
+      this.renderStudy();
+      return;
+    }
+    const { width, height } = view;
+    const compact = width < 760;
+    const panelW = Math.min(width - 20, compact ? 388 : 760);
+    const panelH = compact ? Math.min(height - 20, 430) : 460;
+    const pad = compact ? 16 : 28;
+    const panel = this.modalShell(panelW, panelH);
+    const top = -panelH / 2;
+    const left = -panelW / 2 + pad;
+    const right = panelW / 2 - pad;
+    const answer = this.study.answer;
+
+    panel.add(this.add.text(left, top + (compact ? 16 : 20), `📝 학습 퀴즈 · ${entry.char}`, tx(compact ? 16 : 20, '#ffe9a8', true)));
+    panel.add(this.add.text(right, top + (compact ? 18 : 24), this.playerLine(), tx(compact ? 9 : 10.5, '#ffd166', true)).setOrigin(1, 0));
+    panel.add(this.add.text(left, top + (compact ? 46 : 52), quiz.sub, tx(compact ? 11 : 13, '#c9d6ff')));
+
+    const isSingleChar = quiz.prompt.length === 1;
+    panel.add(
+      this.add
+        .text(0, top + (compact ? 92 : 104), quiz.prompt, tx(isSingleChar ? (compact ? 46 : 58) : compact ? 30 : 42, '#ffffff', true))
+        .setOrigin(0.5),
+    );
+    panel.add(
+      this.add
+        .text(0, top + (compact ? 130 : 150), `${this.quizEngine.typeLabel[quiz.type]} · ${quiz.word ?? quiz.char}`, tx(compact ? 9.5 : 11, PALETTE.textDim))
+        .setOrigin(0.5),
+    );
+
+    const gap = compact ? 8 : 12;
+    const bw = (panelW - pad * 2 - gap) / 2;
+    const bh = compact ? 58 : 62;
+    const optTop = top + (compact ? 152 : 172);
+    const gridW = bw * 2 + gap;
+    quiz.options.forEach((opt, i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const isAnswer = opt === quiz.answer;
+      const isChosen = answer ? answer.chosen === i : false;
+      let variant: 'ghost' | 'success' | 'danger' = 'ghost';
+      let prefix = `${i + 1}.`;
+      if (answer) {
+        if (isAnswer) {
+          variant = 'success';
+          prefix = '✓';
+        } else if (isChosen) {
+          variant = 'danger';
+          prefix = '✗';
+        }
+      }
+      const btn = new UiButton(this, -gridW / 2 + col * (bw + gap) + bw / 2, optTop + row * (bh + gap) + bh / 2, {
+        width: bw,
+        height: bh,
+        label: answer ? `${prefix} ${opt}` : `${i + 1}. ${opt}`,
+        fontSize: compact ? 15 : 17,
+        variant,
+        enabled: !answer,
+        radius: 12,
+        onClick: () => this.answerStudyQuiz(i),
+      });
+      panel.add(btn);
+    });
+
+    const fbY = optTop + bh * 2 + gap + (compact ? 14 : 16);
+    if (!answer) {
+      panel.add(
+        this.add
+          .text(0, fbY, '정답을 고르면 숙련도 · EXP · 골드를 바로 받습니다', tx(compact ? 10 : 11, PALETTE.textFaint))
+          .setOrigin(0.5, 0),
+      );
+    } else if (answer.correct) {
+      panel.add(
+        this.add
+          .text(0, fbY, `정답!  숙련도 ${answer.masteryBefore}% → ${answer.masteryAfter}%`, tx(compact ? 13 : 15, '#7cf0c8', true))
+          .setOrigin(0.5, 0),
+      );
+      const bits = [`EXP +${STUDY_EXP_REWARD}`, `골드 +${STUDY_GOLD_REWARD}`];
+      if (answer.levels.length > 0) bits.push(`🎉 레벨 업! Lv.${answer.levels[answer.levels.length - 1]}`);
+      if (answer.reviewCleared > 0) bits.push('복습 목록에서 제거');
+      panel.add(
+        this.add
+          .text(0, fbY + (compact ? 22 : 26), bits.join('  ·  '), {
+            ...tx(compact ? 10.5 : 12, '#ffe066', true),
+            align: 'center',
+            wordWrap: { width: panelW - pad * 2, useAdvancedWrap: true },
+          })
+          .setOrigin(0.5, 0),
+      );
+    } else {
+      panel.add(
+        this.add
+          .text(0, fbY, `오답…  정답은 「${quiz.answer}」`, tx(compact ? 13 : 15, '#ff9b9b', true))
+          .setOrigin(0.5, 0),
+      );
+      panel.add(
+        this.add
+          .text(0, fbY + (compact ? 22 : 26), '복습 목록에 추가되었습니다 · 다시 도전해 보세요', tx(compact ? 10 : 11, PALETTE.textDim))
+          .setOrigin(0.5, 0),
+      );
+    }
+
+    const navY = panelH / 2 - (compact ? 40 : 44);
+    const backBtn = new UiButton(this, answer ? (compact ? -116 : -214) : compact ? -88 : -110, navY, {
+      width: answer ? (compact ? 104 : 180) : compact ? 156 : 180,
+      height: 44,
+      label: answer ? '← 상세' : '← 상세로',
+      fontSize: compact ? 12 : 13,
+      variant: 'ghost',
+      onClick: () => this.openStudyDetail(entry.char),
+    });
+    const listBtn = new UiButton(this, answer ? (compact ? 116 : 214) : compact ? 88 : 110, navY, {
+      width: answer ? (compact ? 104 : 180) : compact ? 156 : 180,
+      height: 44,
+      label: answer ? '📋 목록' : '📋 목록으로',
+      fontSize: compact ? 12 : 13,
+      variant: 'ghost',
+      onClick: () => this.backToStudyList(),
+    });
+    panel.add([backBtn, listBtn]);
+    if (answer) {
+      const retryBtn = new UiButton(this, 0, navY, {
+        width: compact ? 116 : 200,
+        height: 44,
+        label: answer.correct ? '🔁 다른 문제' : '🔁 다시 도전',
+        fontSize: compact ? 11 : 13,
+        variant: 'gold',
+        onClick: () => this.openStudyQuiz(),
+      });
+      panel.add(retryBtn);
+    }
   }
 
   // ------------------------------------------------------------- shop modal

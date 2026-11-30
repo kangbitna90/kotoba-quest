@@ -42,6 +42,20 @@ export class QuizEngine {
   generate(mastery: Record<string, number> = {}, rng: () => number = Math.random): Quiz {
     const entries = this.db.entries as KanjiEntry[];
     const kanji = this.weightedPick(entries, mastery, rng);
+    return this.build(kanji, rng);
+  }
+
+  /**
+   * Builds one quiz about a single kanji — used by the 한자 학당 study view so
+   * the learner practises exactly the card they opened.
+   */
+  generateFor(kanjiId: string, rng: () => number = Math.random): Quiz | null {
+    const kanji = this.db.getById(kanjiId);
+    if (!kanji) return null;
+    return this.build(kanji, rng);
+  }
+
+  private build(kanji: KanjiEntry, rng: () => number = Math.random): Quiz {
     const types: QuizType[] = ['word-reading', 'word-reading', 'word-meaning', 'kanji-on', 'kanji-kun', 'kanji-meaning'];
     const type = types[Math.floor(rng() * types.length)] ?? 'word-reading';
     const word: KanjiWord =

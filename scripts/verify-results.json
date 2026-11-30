@@ -89,19 +89,126 @@
   "class_select_and_village": true,
   "jump": {
     "y0": 624,
-    "apex": 510,
+    "apex": 514,
     "landed": 624,
     "ok": true
   },
+  "study_grid_layout_desktop": {
+    "texts": 89,
+    "overlaps": []
+  },
+  "study_flow_desktop": {
+    "grid_mode": "grid",
+    "cards": 10,
+    "mastery_before": 0,
+    "exp_before": 0,
+    "level_before": 1,
+    "gold_before": 40,
+    "detail_mode": "detail",
+    "detail_kanji": "食",
+    "detail_layout": {
+      "texts": 33,
+      "overlaps": []
+    },
+    "quiz_mode": "quiz",
+    "quiz": {
+      "type": "kanji-kun",
+      "sub": "食의 훈독(訓読み)은?",
+      "prompt": "食",
+      "answer": "た.べる",
+      "options": [
+        "た.べる",
+        "ほ",
+        "やま",
+        "かわ"
+      ]
+    },
+    "quiz_layout": {
+      "texts": 12,
+      "overlaps": []
+    },
+    "reward": {
+      "correct": true,
+      "masteryBefore": 0,
+      "masteryAfter": 20,
+      "expGained": 12,
+      "goldGained": 8,
+      "levels": [],
+      "reviewCleared": 0,
+      "level": 1,
+      "totalExp": 12,
+      "goldTotal": 48
+    },
+    "mastery_after": 20,
+    "exp_after": 12,
+    "gold_after": 48,
+    "level_after": 1,
+    "grid_after": {
+      "mode": "grid",
+      "card_mastery": 20
+    },
+    "ok": true
+  },
   "study_modal": true,
+  "study_review_cycle": {
+    "wrong_pick": "불",
+    "right_answer": "먹다, 음식",
+    "review_before": 0,
+    "mastery_before": 20,
+    "review_after_wrong": 1,
+    "mastery_after_wrong": 20,
+    "wrong_reward": {
+      "correct": false,
+      "masteryBefore": 20,
+      "masteryAfter": 20,
+      "expGained": 0,
+      "goldGained": 0,
+      "levels": [],
+      "reviewCleared": 0,
+      "level": 1,
+      "totalExp": 12,
+      "goldTotal": 48
+    },
+    "review_after_mastery": 0,
+    "mastery_after_mastery": 40,
+    "review_cleared": 1,
+    "ok": true
+  },
+  "study_level_up": {
+    "reward": {
+      "correct": true,
+      "masteryBefore": 0,
+      "masteryAfter": 20,
+      "expGained": 12,
+      "goldGained": 8,
+      "levels": [
+        2
+      ],
+      "reviewCleared": 0,
+      "level": 2,
+      "totalExp": 8,
+      "goldTotal": 64
+    },
+    "level_after": 2,
+    "exp_after": 8,
+    "exp_next": 150,
+    "ok": true
+  },
   "shop_purchase": true,
   "portal_to_field": true,
   "battle_quiz": true,
   "wrong_answer": {
     "ok": true,
     "review": 1,
-    "hp": 135
+    "hp": 147
   },
+  "battle_skill_menu": {
+    "phase": "skill",
+    "bonus": "콤보 x1 · 숙련 보너스 +11%",
+    "kanji": "食",
+    "mastery": 54
+  },
+  "mastery_bonus_in_battle": true,
   "battle_victory": true,
   "return_to_field": true,
   "desktop_state": {
@@ -109,21 +216,24 @@
       "FieldScene"
     ],
     "player": {
-      "hp": 135,
-      "maxHp": 145,
-      "mp": 30,
-      "maxMp": 30,
-      "gold": 50,
-      "level": 1,
+      "hp": 147,
+      "maxHp": 157,
+      "mp": 35,
+      "maxMp": 35,
+      "gold": 74,
+      "level": 2,
+      "exp": 54,
+      "expNext": 150,
       "gauge": 10,
       "combo": 4,
       "classId": "warrior"
     },
     "review": 1,
     "mastery": {
-      "水": 14,
-      "人": 14,
-      "日": 28
+      "食": 54,
+      "水": 34,
+      "川": 14,
+      "木": 14
     },
     "defeated": [
       "slime-1"
@@ -221,6 +331,68 @@
   "class_select_no_overlap_mobile": true,
   "mobile_controls": true,
   "mobile_context_button": true,
+  "study_grid_layout_mobile": {
+    "texts": 41,
+    "overlaps": []
+  },
+  "study_flow_mobile": {
+    "grid_mode": "grid",
+    "cards": 4,
+    "mastery_before": 0,
+    "exp_before": 0,
+    "level_before": 1,
+    "gold_before": 40,
+    "detail_mode": "detail",
+    "detail_kanji": "食",
+    "detail_layout": {
+      "texts": 30,
+      "overlaps": []
+    },
+    "quiz_mode": "quiz",
+    "quiz": {
+      "type": "kanji-kun",
+      "sub": "食의 훈독(訓読み)은?",
+      "prompt": "食",
+      "answer": "た.べる",
+      "options": [
+        "ほ",
+        "た.べる",
+        "つき",
+        "かわ"
+      ]
+    },
+    "quiz_layout": {
+      "texts": 12,
+      "overlaps": []
+    },
+    "reward": {
+      "correct": true,
+      "masteryBefore": 0,
+      "masteryAfter": 20,
+      "expGained": 12,
+      "goldGained": 8,
+      "levels": [],
+      "reviewCleared": 0,
+      "level": 1,
+      "totalExp": 12,
+      "goldTotal": 48
+    },
+    "mastery_after": 20,
+    "exp_after": 12,
+    "gold_after": 48,
+    "level_after": 1,
+    "grid_after": {
+      "mode": "grid",
+      "card_mastery": 20
+    },
+    "ok": true
+  },
+  "battle_skill_menu_mobile": {
+    "phase": "skill",
+    "bonus": "콤보 x1 · 숙련 보너스 +3%",
+    "kanji": "口",
+    "mastery": 14
+  },
   "mobile_battle": true,
   "mobile_state": {
     "active": [
@@ -231,18 +403,21 @@
       "maxHp": 100,
       "mp": 62,
       "maxMp": 62,
-      "gold": 62,
+      "gold": 70,
       "level": 1,
+      "exp": 58,
+      "expNext": 60,
       "gauge": 10,
       "combo": 4,
       "classId": "mage"
     },
     "review": 0,
     "mastery": {
-      "人": 14,
-      "食": 14,
-      "川": 14,
-      "日": 14
+      "食": 20,
+      "口": 14,
+      "火": 14,
+      "水": 14,
+      "月": 14
     },
     "defeated": [
       "slime-1"
