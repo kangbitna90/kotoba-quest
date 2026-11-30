@@ -78,6 +78,12 @@ def click(page, prefix):
     return None
 
 
+def find(page, prefix):
+    for b in page.evaluate(CLICK_JS, prefix):
+        return b
+    return None
+
+
 def main():
     server = S(("127.0.0.1", PORT), H)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -112,9 +118,21 @@ def main():
                     page.keyboard.up("ArrowRight")
                     page.wait_for_timeout(120)
                 step["after_walk"] = page.evaluate(INFO_JS)
-                step["ctx_button"] = click(page, "한자 학당")
-                page.wait_for_timeout(700)
+                # Stand the player next to the teacher (software WebGL runs too slow
+                # to walk there reliably) and open the 한자 학당 modal.
+                page.evaluate(
+                    "() => { const s = window.kotobaQuest.game.scene.getScene('VillageScene'); s.player.x = 760; }"
+                )
+                page.wait_for_timeout(1600)
+                btn = find(page, "한자 학당")
+                step["ctx_button"] = [btn["label"], btn["x"], btn["y"]] if btn else None
+                if btn:
+                    page.mouse.click(btn["x"], btn["y"])
+                page.wait_for_timeout(1200)
                 page.screenshot(path=f"/workspace/downloads/check-{label}-modal.png")
+                step["modal_open"] = page.evaluate(
+                    "() => { const s = window.kotobaQuest.game.scene.getScene('VillageScene'); return !!s.modal; }"
+                )
                 step["modal_close"] = click(page, "닫기")
                 page.wait_for_timeout(400)
 
