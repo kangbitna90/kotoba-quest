@@ -9,6 +9,14 @@ Phaser 3 + TypeScript + Vite로 만들었고, 이미지/사운드 에셋 없이 
 → 마을 밖 사냥터 → 슬라임 접촉 → 한자 배틀(퀴즈→스킬→공격) → 승리/보상 → 필드 복귀
 ```
 
+## 🔗 라이브 데모 (GitHub Pages)
+
+**https://kangbitna90.github.io/kotoba-quest/** — 설치 없이 브라우저에서 바로 플레이 (모바일 터치 지원)
+
+- `main` 브랜치: 소스 코드 (Vite + TypeScript)
+- `gh-pages` 브랜치: 빌드 산출물 (`dist/` 내용 + `.nojekyll`), GitHub Pages가 이 브랜치를 서빙
+- 소스를 고친 뒤 재배포: `npm run build` → `dist/` 내용을 `gh-pages` 브랜치에 커밋·push
+
 ## 실행 방법
 
 ```bash
@@ -18,6 +26,11 @@ npm run dev        # 개발 서버 (http://localhost:5173)
 npm run build      # tsc --noEmit + vite build → dist/
 npm run preview    # 빌드 결과를 http://localhost:4173 에서 확인
 ```
+
+## 배포
+
+GitHub Pages(https://kangbitna90.github.io/kotoba-quest/)에 이미 배포되어 있으며,
+`gh-pages` 브랜치에 `dist/` 산출물이 올라가 있습니다.
 
 GitHub Pages 등 하위 경로 배포: `vite.config.ts`의 `base: './'` 덕분에 `dist/` 내용을
 저장소 루트(`/저장소명/`)에 그대로 올리면 됩니다. (별도 경로 수정 불필요)
