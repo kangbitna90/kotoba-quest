@@ -1,0 +1,140 @@
+{
+  "url": "https://kangbitna90.github.io/kotoba-quest/",
+  "canvas": {
+    "backing": {
+      "w": 1170,
+      "h": 2532
+    },
+    "css": {
+      "w": 390,
+      "h": 844
+    },
+    "dpr": 3,
+    "zoom": 0.3333333333333333,
+    "camZoom": 3,
+    "view": {
+      "width": 390,
+      "height": 844,
+      "dpr": 3
+    }
+  },
+  "retina_ok": true,
+  "teacher_prompt": true,
+  "study_grid_layout": {
+    "texts": 41,
+    "overlaps": []
+  },
+  "study": {
+    "grid_mode": "grid",
+    "cards": 4,
+    "mastery_before": 0,
+    "exp_before": 0,
+    "level_before": 1,
+    "gold_before": 40,
+    "detail_mode": "detail",
+    "detail_kanji": "食",
+    "detail_layout": {
+      "texts": 30,
+      "overlaps": []
+    },
+    "quiz_mode": "quiz",
+    "quiz": {
+      "type": "kanji-meaning",
+      "sub": "食의 뜻은?",
+      "prompt": "食",
+      "answer": "먹다, 음식",
+      "options": [
+        "나무",
+        "달, 월",
+        "해, 날",
+        "먹다, 음식"
+      ]
+    },
+    "quiz_layout": {
+      "texts": 12,
+      "overlaps": []
+    },
+    "reward": {
+      "correct": true,
+      "masteryBefore": 0,
+      "masteryAfter": 20,
+      "expGained": 12,
+      "goldGained": 8,
+      "levels": [],
+      "reviewCleared": 0,
+      "level": 1,
+      "totalExp": 12,
+      "goldTotal": 48
+    },
+    "mastery_after": 20,
+    "exp_after": 12,
+    "gold_after": 48,
+    "level_after": 1,
+    "grid_after": {
+      "mode": "grid",
+      "card_mastery": 20
+    },
+    "ok": true
+  },
+  "portal_prompt": true,
+  "battle_started": true,
+  "skill_menu": {
+    "phase": "skill",
+    "bonus": "콤보 x1 · 숙련 보너스 +3%",
+    "kanji": "木",
+    "mastery": 14
+  },
+  "mastery_bonus_in_battle": true,
+  "battle_victory": true,
+  "return_to_field": true,
+  "final_state": {
+    "active": [
+      "FieldScene"
+    ],
+    "player": {
+      "hp": 145,
+      "maxHp": 145,
+      "mp": 30,
+      "maxMp": 30,
+      "gold": 70,
+      "level": 1,
+      "exp": 58,
+      "expNext": 60,
+      "gauge": 10,
+      "combo": 4,
+      "classId": "warrior"
+    },
+    "review": 0,
+    "mastery": {
+      "食": 20,
+      "木": 28,
+      "水": 14,
+      "日": 14
+    },
+    "defeated": [
+      "slime-1"
+    ]
+  },
+  "console_errors": [],
+  "console_log_count": 0,
+  "summary": {
+    "retina_390x844_3x": true,
+    "study_grid_tap_detail_quiz": true,
+    "mastery_gain": [
+      0,
+      20
+    ],
+    "exp_gain": [
+      0,
+      12
+    ],
+    "gold_gain": [
+      40,
+      48
+    ],
+    "battle_started": true,
+    "mastery_bonus_in_battle": true,
+    "battle_victory": true,
+    "console_page_errors": 0
+  }
+}
